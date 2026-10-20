@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>ZUJ Zoom</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/common.js"></script>
+  <style>body{background:#f0fdf4;font-family:Tahoma,sans-serif}</style>
+</head>
+<body>
+  <div id="hdr"></div>
+  <main class="max-w-6xl mx-auto p-3 sm:p-4 flex flex-col gap-4">
+
+    <!-- Card 1: Join class -->
+    <section id="card-join" class="bg-white rounded-xl shadow border-t-4 border-green-700 p-4">
+      <h2 class="font-bold text-green-700 mb-3">🔑 <span data-i18n="card_join_title"></span></h2>
+      <form id="joinForm" class="flex gap-2">
+        <input id="code" required maxlength="20" dir="ltr" autocomplete="off" autocapitalize="none" data-i18n-ph="code_ph"
+               class="flex-1 min-w-0 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-600 outline-none text-start font-mono">
+        <button id="joinBtn" class="bg-green-700 text-white px-5 rounded-lg font-bold hover:bg-green-800 disabled:opacity-50" data-i18n="join_btn"></button>
+      </form>
+      <p id="joinErr" class="text-red-600 text-xs font-bold mt-2"></p>
+      <div id="joinedBox" class="hidden flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <div class="text-xs text-gray-500" data-i18n="joined_to"></div>
+          <div id="joinedName" class="font-bold text-gray-800"></div>
+        </div>
+        <button id="leaveBtn" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-bold text-sm hover:bg-gray-300" data-i18n="leave_btn"></button>
+      </div>
+    </section>
+
+    <!-- Cards 2-4: stream, chat, participants (rendered by room-client.js) -->
+    <div id="roomGrid"></div>
+  </main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/room-client.js"></script>
+<script>
+  const user = ZUJ.requireRole('student');
+  if (user) {
+    const $ = (id) => document.getElementById(id);
+    $('hdr').innerHTML = ZUJ.headerHTML();
+    ZUJ.applyI18n();
+    ZUJ.mountNav({});
+
+    function showJoined(info) {
+      $('joinForm').classList.add('hidden');
+      $('joinedBox').classList.remove('hidden');
+      $('joinedName').textContent = info.subject + (info.section ? ' · ' + ZUJ.t('section_word') + ' ' + info.section : '') + ' (' + info.code + ')';
+    }
+    function showForm() {
+      $('joinedBox').classList.add('hidden');
+      $('joinForm').classList.remove('hidden');
+      $('code').value = '';
+    }
+
+    Room.mount($('roomGrid'), 'student', { onLeave: () => showForm() });
+
+    $('joinForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = $('code').value.trim().toLowerCase();
+      if (!code) return;
+      $('joinErr').textContent = '';
+      $('joinBtn').disabled = true;
+      $('joinBtn').textContent = ZUJ.t('checking');
+      try {
+        const chk = await ZUJ.api('GET', '/classroom-api/codes/' + encodeURIComponent(code) + '/check');
+        if (!chk.exists) { $('joinErr').textContent = ZUJ.t('err_code_not_found'); return; }
+        const res = await Room.join(code);
+        if (!res.ok) { $('joinErr').textContent = ZUJ.errText(res); return; }
+        showJoined(res.info);
+        document.getElementById('card-stream').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        $('joinErr').textContent = ZUJ.errText(err);
+      } finally {
+        $('joinBtn').disabled = false;
+        $('joinBtn').textContent = ZUJ.t('join_btn');
+      }
+    });
+    $('leaveBtn').onclick = () => Room.leave();
+  }
+</script>
+</body>
+</html>

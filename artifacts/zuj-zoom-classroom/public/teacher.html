@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>ZUJ Zoom</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/common.js"></script>
+  <style>body{background:#f0fdf4;font-family:Tahoma,sans-serif}</style>
+</head>
+<body>
+  <div id="hdr"></div>
+  <main class="max-w-6xl mx-auto p-3 sm:p-4">
+
+    <!-- ===================== HOME VIEW ===================== -->
+    <div id="viewHome" class="flex flex-col gap-4">
+
+      <!-- Card 5: lecture code generator & management (teacher only) -->
+      <section id="card-codes" class="bg-white rounded-xl shadow border-t-4 border-green-700 p-4">
+        <h2 class="font-bold text-green-700">🗂️ <span data-i18n="card_codes"></span></h2>
+        <p class="text-xs text-gray-500 mb-3" data-i18n="codes_hint"></p>
+
+        <form id="codeForm" class="grid gap-2 sm:grid-cols-12 items-end">
+          <div class="sm:col-span-4">
+            <label class="block text-xs font-bold text-gray-600 mb-1" data-i18n="subject_label"></label>
+            <input id="fSubject" required maxlength="80" data-i18n-ph="subject_ph" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-600 outline-none">
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-bold text-gray-600 mb-1" data-i18n="section_label"></label>
+            <input id="fSection" maxlength="40" data-i18n-ph="section_ph" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-600 outline-none">
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-bold text-gray-600 mb-1" data-i18n="code_opt_label"></label>
+            <div class="flex gap-1">
+              <input id="fCode" maxlength="20" dir="ltr" autocapitalize="none" data-i18n-ph="code_opt_ph" class="flex-1 min-w-0 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-600 outline-none text-start font-mono">
+              <button type="button" id="genBtn" class="px-2 rounded-lg bg-gray-200 text-gray-700 text-xs font-bold hover:bg-gray-300" data-i18n="generate"></button>
+            </div>
+          </div>
+          <div class="sm:col-span-2">
+            <button id="saveBtn" class="w-full bg-green-700 text-white py-2 rounded-lg font-bold hover:bg-green-800 disabled:opacity-50" data-i18n="save_code"></button>
+          </div>
+        </form>
+        <p id="codeErr" class="text-red-600 text-xs font-bold mt-2"></p>
+
+        <h3 class="font-bold text-gray-800 mt-4 mb-2 text-sm" data-i18n="saved_codes"></h3>
+        <div id="codeList" class="grid gap-2 sm:grid-cols-2"></div>
+      </section>
+
+      <!-- Cards 2-4 + admin controls (rendered by room-client.js) -->
+      <div id="roomGrid"></div>
+    </div>
+
+    <!-- ===================== HISTORY VIEW ===================== -->
+    <div id="viewHistory" class="hidden">
+      <div id="histList"></div>
+      <div id="histDetail" class="hidden"></div>
+    </div>
+  </main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/room-client.js"></script>
+<script>
+(function () {
+  const user = ZUJ.requireRole('teacher');
+  if (!user) return;
+  const t = (k, v) => ZUJ.t(k, v);
+  const $ = (id) => document.getElementById(id);
+  const esc = ZUJ.esc;
+
+  $('hdr').innerHTML = ZUJ.headerHTML();
+  ZUJ.applyI18n();
+  const nav = ZUJ.mountNav({ onHome: showHome, onHistory: showHistory });
+
+  /* ------------------------- views ------------------------- */
+  function showHome() {
+    $('viewHome').classList.remove('hidden'); $('viewHistory').classList.add('hidden');
+    nav.setActive('home'); loadCodes();
+  }
+  function showHistory(openId) {
+    $('viewHome').classList.add('hidden'); $('viewHistory').classList.remove('hidden');
+    nav.setActive('history');
+    if (typeof openId === 'string') openDetail(openId); else loadHistory();
+  }
+
+  /* ------------------------- Card 5: codes ------------------------- */
+  let codes = [];
+
+  function randomCode() {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789'; let c = '';
+    const buf = new Uint32Array(4); crypto.getRandomValues(buf);
+    buf.forEach((n) => (c += chars[n % chars.length]));
+    return c;
+  }
+  $('genBtn').onclick = () => { $('fCode').value = randomCode(); };
+
+  $('codeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('codeErr').textContent = ''; $('saveBtn').disabled = true;
+    try {
+      await ZUJ.api('POST', '/classroom-api/codes', {
+        subject: $('fSubject').value, section: $('fSection').value, code: $('fCode').value,
+      });
+      $('fSubject').value = ''; $('fSection').value = ''; $('fCode').value = '';
+      ZUJ.toast(t('code_saved'), { info: true, ms: 2000 });
+      loadCodes();
+    } catch (err) { $('codeErr').textContent = ZUJ.errText(err); }
+    finally { $('saveBtn').disabled = false; }
+  });
+
+  async function loadCodes() {
+    try { codes = (await ZUJ.api('GET', '/classroom-api/codes')).codes; } catch (e) { return; }
+    renderCodes();
+  }
+
+  function renderCodes() {
+    const box = $('codeList'); box.innerHTML = '';
+    if (!codes.length) {
+      const d = document.createElement('div'); d.className = 'text-sm text-gray-400 sm:col-span-2'; d.textContent = t('no_codes'); box.appendChild(d); return;
+    }
+    const roomBusy = Room.isActive();
+    const myCode = roomBusy && Room.info() ? Room.info().code : null;
+
+    codes.forEach((c) => {
+      const card = document.createElement('div');
+      card.className = 'border rounded-lg p-3 flex flex-col gap-2 ' + (c.live ? 'border-green-600 bg-green-50' : 'border-gray-200');
+
+      const top = document.createElement('div'); top.className = 'flex items-start justify-between gap-2';
+      const left = document.createElement('div'); left.className = 'min-w-0';
+      const ttl = document.createElement('div'); ttl.className = 'font-bold text-gray-800 break-words';
+      ttl.textContent = c.subject + (c.section ? ' · ' + t('section_word') + ' ' + c.section : '');
+      left.appendChild(ttl);
+      if (c.live) {
+        const lv = document.createElement('div'); lv.className = 'text-xs text-green-700 font-bold';
+        lv.textContent = t('live_badge') + ' · ' + t('students_online', { n: c.online });
+        left.appendChild(lv);
+      }
+      const codeBox = document.createElement('div'); codeBox.className = 'flex items-center gap-1 shrink-0';
+      const badge = document.createElement('code'); badge.dir = 'ltr';
+      badge.className = 'bg-green-700 text-white font-mono font-bold px-2 py-1 rounded-lg text-sm';
+      badge.textContent = c.code;
+      const cp = document.createElement('button'); cp.className = 'text-xs bg-gray-200 text-gray-700 font-bold px-2 py-1 rounded-lg hover:bg-gray-300'; cp.textContent = t('copy');
+      cp.onclick = () => {
+        (navigator.clipboard ? navigator.clipboard.writeText(c.code) : Promise.reject()).then(
+          () => ZUJ.toast(t('copied') + ': ' + c.code, { info: true, ms: 1800 }), () => {});
+      };
+      codeBox.append(badge, cp);
+      top.append(left, codeBox); card.appendChild(top);
+
+      const acts = document.createElement('div'); acts.className = 'flex gap-2';
+      const thisIsMine = myCode === c.code;
+      const start = document.createElement('button');
+      start.className = 'flex-1 bg-green-700 text-white py-1.5 rounded-lg font-bold text-sm hover:bg-green-800 disabled:opacity-40 disabled:cursor-not-allowed';
+      start.textContent = t(c.live && !roomBusy ? 'resume_broadcast' : 'start_broadcast');
+      if (thisIsMine) {
+        start.textContent = t('live_badge');
+        start.onclick = () => document.getElementById('card-stream').scrollIntoView({ behavior: 'smooth' });
+      } else {
+        start.disabled = roomBusy;
+        start.onclick = () => startBroadcast(c.code, start);
+      }
+      acts.appendChild(start);
+
+      const del = document.createElement('button');
+      del.className = 'px-3 py-1.5 rounded-lg bg-red-100 text-red-700 font-bold text-sm hover:bg-red-200 disabled:opacity-40 disabled:cursor-not-allowed';
+      del.textContent = t('delete'); del.disabled = c.live || thisIsMine;
+      del.onclick = async () => {
+        if (!confirm(t('delete_confirm', { code: c.code }))) return;
+        try { await ZUJ.api('DELETE', '/classroom-api/codes/' + encodeURIComponent(c.code)); loadCodes(); }
+        catch (err) { ZUJ.toast(ZUJ.errText(err)); }
+      };
+      acts.appendChild(del);
+      card.appendChild(acts);
+      box.appendChild(card);
+    });
+  }
+
+  async function startBroadcast(code, btnEl) {
+    btnEl.disabled = true;
+    const res = await Room.join(code);
+    if (!res.ok) { ZUJ.toast(ZUJ.errText(res)); loadCodes(); return; }
+    loadCodes();
+    document.getElementById('card-stream').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  Room.mount($('roomGrid'), 'teacher', {
+    onSaved: (id, summary) => {
+      loadCodes();
+      if (id) ZUJ.toast(t('lecture_saved_toast'), { info: true, ms: 12000, actions: [{ label: t('view_report'), fn: () => showHistory(id) }] });
+    },
+    onLeave: () => loadCodes(),
+  });
+
+  /* ------------------------- History ------------------------- */
+  async function loadHistory() {
+    $('histDetail').classList.add('hidden'); $('histList').classList.remove('hidden');
+    const box = $('histList');
+    box.innerHTML = '<h2 class="font-bold text-green-700 text-lg mb-3">📊 ' + esc(t('history_title')) + '</h2><div id="histItems" class="grid gap-3 sm:grid-cols-2"></div>';
+    let list;
+    try { list = (await ZUJ.api('GET', '/classroom-api/history')).history; } catch (e) { return; }
+    const items = $('histItems');
+    if (!list.length) { items.innerHTML = '<div class="text-sm text-gray-400 sm:col-span-2">' + esc(t('history_empty')) + '</div>'; return; }
+    list.forEach((h) => {
+      const c = document.createElement('button');
+      c.className = 'text-start bg-white rounded-xl shadow border-s-4 border-green-700 p-4 hover:bg-green-50';
+      c.innerHTML = `
+        <div class="font-bold text-gray-800">${esc(h.subject)}${h.section ? ' · ' + esc(t('section_word')) + ' ' + esc(h.section) : ''}</div>
+        <div class="text-xs text-gray-500 mt-0.5" dir="ltr" style="text-align:start">${esc(h.code)}</div>
+        <div class="text-sm text-green-700 font-semibold mt-2">${esc(ZUJ.fmtDateTime(h.startedAt))}</div>
+        <div class="text-xs text-gray-600 mt-1">${esc(t('duration'))}: ${esc(ZUJ.fmtDur(h.durationSec))} · ${esc(t('students_n', { n: h.studentCount }))} · ${esc(t('avg_attendance'))}: ${h.avgPercent}%</div>`;
+      c.onclick = () => openDetail(h.id);
+      items.appendChild(c);
+    });
+  }
+
+  async function openDetail(id) {
+    let lec;
+    try { lec = (await ZUJ.api('GET', '/classroom-api/history/' + encodeURIComponent(id))).lecture; }
+    catch (e) { ZUJ.toast(ZUJ.errText(e)); return loadHistory(); }
+    $('histList').classList.add('hidden');
+    const box = $('histDetail'); box.classList.remove('hidden');
+    const title = lec.subject + (lec.section ? ' · ' + t('section_word') + ' ' + lec.section : '');
+    const reason = t('end_reason_' + String(lec.endReason).replace(/-/g, '_'));
+
+    const rows = lec.students.map((s) => {
+      const color = s.percent >= 75 ? 'bg-green-600' : s.percent >= 50 ? 'bg-amber-500' : 'bg-red-500';
+      const sess = s.sessions.map((g) => `<li dir="ltr" class="whitespace-nowrap">${esc(t('join_time'))} ${esc(ZUJ.fmtTime(g.join))} → ${esc(t('leave_time'))} ${esc(ZUJ.fmtTime(g.leave))}</li>`).join('');
+      return `<tr class="border-t align-top">
+        <td class="p-2"><div class="font-bold">${esc(s.name)}</div><div class="text-[11px] text-gray-400" dir="ltr" style="text-align:start">${esc(s.email)}</div></td>
+        <td class="p-2 min-w-[7rem]"><div class="font-bold">${s.percent}%</div><div class="h-2 bg-gray-200 rounded-full overflow-hidden mt-1"><div class="h-full ${color}" style="width:${s.percent}%"></div></div></td>
+        <td class="p-2 whitespace-nowrap">${esc(ZUJ.fmtDur(s.presentSec))}</td>
+        <td class="p-2 whitespace-nowrap">${esc(ZUJ.fmtTime(s.firstJoin))}</td>
+        <td class="p-2 whitespace-nowrap">${esc(ZUJ.fmtTime(s.lastLeave))}</td>
+        <td class="p-2"><details><summary class="cursor-pointer font-bold text-green-700">${s.joins}</summary><ul class="text-[11px] text-gray-600 mt-1 space-y-0.5">${sess}</ul></details></td>
+        <td class="p-2 text-center font-bold">${s.handRaises}</td>
+        <td class="p-2 text-center font-bold">${s.chats}</td>
+        <td class="p-2 text-center font-bold text-green-700">${s.participation}</td>
+      </tr>`;
+    }).join('');
+
+    const totalPart = lec.students.reduce((a, s) => a + s.participation, 0);
+    box.innerHTML = `
+      <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
+        <button id="hBack" class="bg-white border border-green-700 text-green-700 font-bold px-3 py-1.5 rounded-lg text-sm hover:bg-green-50">${esc(t('back'))}</button>
+        <button id="hCsv" class="bg-green-700 text-white font-bold px-3 py-1.5 rounded-lg text-sm hover:bg-green-800">${esc(t('export_csv_report'))}</button>
+      </div>
+      <div class="bg-white rounded-xl shadow border-t-4 border-green-700 p-4 mb-4">
+        <h2 class="font-bold text-green-700 text-lg">${esc(title)} <span class="font-mono text-sm text-gray-500" dir="ltr">(${esc(lec.code)})</span></h2>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3 text-sm">
+          <div><div class="text-xs text-gray-500">${esc(t('started'))}</div><div class="font-bold">${esc(ZUJ.fmtDateTime(lec.startedAt))}</div></div>
+          <div><div class="text-xs text-gray-500">${esc(t('ended_at'))}</div><div class="font-bold">${esc(ZUJ.fmtDateTime(lec.endedAt))}</div></div>
+          <div><div class="text-xs text-gray-500">${esc(t('duration'))}</div><div class="font-bold">${esc(ZUJ.fmtDur(lec.durationSec))}</div></div>
+          <div><div class="text-xs text-gray-500">${esc(t('avg_attendance'))}</div><div class="font-bold">${lec.avgPercent}%</div></div>
+          <div><div class="text-xs text-gray-500">${esc(t('card_people'))}</div><div class="font-bold">${esc(t('students_n', { n: lec.studentCount }))}</div></div>
+          <div><div class="text-xs text-gray-500">${esc(t('total_participation'))}</div><div class="font-bold">${totalPart}</div></div>
+          <div class="col-span-2"><div class="text-xs text-gray-500">${esc(t('status_label'))}</div><div class="font-bold">${esc(reason)}</div></div>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl shadow overflow-x-auto">
+        ${lec.students.length ? `<table class="w-full text-sm min-w-[52rem] text-start">
+          <thead class="bg-green-700 text-white text-xs"><tr>
+            <th class="p-2 text-start">${esc(t('th_student'))}</th><th class="p-2 text-start">${esc(t('th_attendance'))}</th>
+            <th class="p-2 text-start">${esc(t('th_present'))}</th><th class="p-2 text-start">${esc(t('th_first_join'))}</th>
+            <th class="p-2 text-start">${esc(t('th_last_leave'))}</th><th class="p-2 text-start">${esc(t('th_joins'))}</th>
+            <th class="p-2">${esc(t('th_hands'))}</th><th class="p-2">${esc(t('th_chats'))}</th><th class="p-2">${esc(t('th_participation'))}</th>
+          </tr></thead><tbody>${rows}</tbody></table>`
+        : `<div class="p-6 text-center text-gray-400 text-sm">${esc(t('no_attendance'))}</div>`}
+      </div>`;
+
+    $('hBack').onclick = loadHistory;
+    $('hCsv').onclick = () => {
+      const out = [
+        [t('subject_label'), lec.subject, t('section_label'), lec.section, t('code_label'), lec.code],
+        [t('started'), ZUJ.fmtDateTime(lec.startedAt), t('ended_at'), ZUJ.fmtDateTime(lec.endedAt), t('duration'), ZUJ.fmtDur(lec.durationSec)],
+        [],
+        [t('th_student'), t('uni_email'), t('th_attendance'), t('minutes'), t('th_present'), t('th_first_join'), t('th_last_leave'), t('th_joins'), t('th_hands'), t('th_chats'), t('th_participation'), t('sessions_detail')],
+      ];
+      lec.students.forEach((s) => out.push([
+        s.name, s.email, s.percent, (s.presentSec / 60).toFixed(1), ZUJ.fmtDur(s.presentSec),
+        ZUJ.fmtTime(s.firstJoin), ZUJ.fmtTime(s.lastLeave), s.joins, s.handRaises, s.chats, s.participation,
+        s.sessions.map((g) => ZUJ.fmtTime(g.join) + ' -> ' + ZUJ.fmtTime(g.leave)).join(' | '),
+      ]));
+      ZUJ.downloadCSV('lecture-' + lec.code + '-' + new Date(lec.startedAt).toISOString().slice(0, 10) + '.csv', out);
+    };
+    window.scrollTo({ top: 0 });
+  }
+
+  loadCodes();
+})();
+</script>
+</body>
+</html>

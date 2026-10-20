@@ -1,0 +1,37 @@
+kind = "web"
+previewPath = "/"
+title = "ZUJ Zoom"
+description = "A virtual classroom for Al-Zaytoonah University of Jordan, with teacher and student login, live lessons, chat and participation controls, and saved attendance history."
+version = "1.0.0"
+id = "artifacts/zuj-zoom-classroom"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23232
+
+[services.development]
+run = "pnpm --filter @workspace/zuj-zoom-classroom run dev"
+
+[services.production]
+
+[services.production.build]
+args = [ "pnpm", "--filter", "@workspace/zuj-zoom-classroom", "run", "build" ]
+
+[services.production.build.env]
+NODE_ENV = "production"
+
+[services.production.run]
+args = [ "node", "artifacts/zuj-zoom-classroom/server.cjs" ]
+
+[services.production.run.env]
+PORT = "23232"
+NODE_ENV = "production"
+
+[services.production.health.startup]
+path = "/"
+
+[services.env]
+PORT = "23232"
+BASE_PATH = "/"
