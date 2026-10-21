@@ -1,0 +1,146 @@
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: "*" } });
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+const DATA_DIR = path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+
+function initDB() {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(DB_FILE)) {
+    fs.writeFileSync(DB_FILE, JSON.stringify({ codes: {}, history: {} }, null, 2));
+  }
+}
+
+function getDB() {
+  initDB();
+  try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
+  catch (e) { return { codes: {}, history: {} }; }
+}
+
+function saveDB(data) {
+  initDB();
+  fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
+}
+
+const activeRooms = {};
+
+app.get('/api/codes', (req, res) => {
+  const db = getDB();
+  res.json(db.codes || {});
+});
+
+app.post('/api/codes', (req, res) => {
+  const { title, section, code } = req.body;
+  if (!title || !code) return res.status(400).json({ error: 'البيانات غير مكتملة' });
+  const db = getDB();
+  db.codes[code] = { title, section: section || '1', code, isLive: false };
+  saveDB(db);
+  res.json({ success: true, codeData: db.codes[code] });
+});
+
+app.get('/api/history', (req, res) => {
+  const db = getDB();
+  res.json(db.history || {});
+});
+
+io.on('connection', (socket) => {
+  socket.on('join-room', ({ roomId, email, name, role }) => {
+    if (role === 'student' && !email.toLowerCase().endsWith('@std-zuj.edu.jo')) {
+      socket.emit('error-msg', 'يجب استخدام البريد الجامعي الرسمي (@std-zuj.edu.jo)');
+      return;
+    }
+
+    socket.join(roomId);
+    socket.data = { email, name, role, roomId };
+
+    if (!activeRooms[roomId]) activeRooms[roomId] = { attendees: {} };
+
+    activeRooms[roomId].attendees[socket.id] = {
+      socketId: socket.id,
+      name, email, role,
+      joinTime: Date.now(),
+      raisedHands: 0,
+      chatMessages: 0
+    };
+
+    if (role === 'teacher') {
+      activeRooms[roomId].teacherSocketId = socket.id;
+      const db = getDB();
+      if (db.codes[roomId]) {
+        db.codes[roomId].isLive = true;
+        saveDB(db);
+      }
+    }
+
+    io.to(roomId).emit('update-user-list', Object.values(activeRooms[roomId].attendees));
+  });
+
+  // نقل إشارات الصوت والفيديو WebRTC Signaling
+  socket.on('signal', ({ targetId, signalData }) => {
+    io.to(targetId).emit('signal', { senderId: socket.id, signalData });
+  });
+
+  socket.on('raise-hand', ({ roomId }) => {
+    if (activeRooms[roomId]?.attendees[socket.id]) {
+      activeRooms[roomId].attendees[socket.id].raisedHands += 1;
+      const teacherId = activeRooms[roomId].teacherSocketId;
+      if (teacherId) {
+        io.to(teacherId).emit('hand-raised-alert', { studentName: socket.data.name });
+      }
+      io.to(roomId).emit('update-user-list', Object.values(activeRooms[roomId].attendees));
+    }
+  });
+
+  socket.on('send-message', ({ roomId, message }) => {
+    io.to(roomId).emit('new-message', {
+      sender: socket.data.name,
+      role: socket.data.role,
+      message,
+      time: new Date().toLocaleTimeString('ar-JO', { hour: '2-digit', minute: '2-digit' })
+    });
+  });
+
+  socket.on('teacher-control-mic', ({ roomId, targetSocketId, muteState }) => {
+    if (targetSocketId) io.to(targetSocketId).emit('force-mic-state', muteState);
+    else io.to(roomId).emit('force-mic-state', muteState);
+  });
+
+  socket.on('kick-student', ({ targetSocketId }) => {
+    io.to(targetSocketId).emit('kicked-out', 'تم إخراجك من المحاضرة بواسطة المحاضر.');
+  });
+
+  socket.on('end-stream', ({ roomId }) => {
+    const room = activeRooms[roomId];
+    if (room) {
+      const db = getDB();
+      if (db.codes[roomId]) db.codes[roomId].isLive = false;
+      saveDB(db);
+      io.to(roomId).emit('kicked-out', 'انتهت المحاضرة وأغلق المعلم الغرفة.');
+      delete activeRooms[roomId];
+    }
+  });
+
+  socket.on('disconnect', () => {
+    if (socket.data?.roomId) {
+      const roomId = socket.data.roomId;
+      if (activeRooms[roomId]?.attendees[socket.id]) {
+        delete activeRooms[roomId].attendees[socket.id];
+        io.to(roomId).emit('update-user-list', Object.values(activeRooms[roomId].attendees));
+      }
+    }
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => console.log(`ZUJ Zoom running on port ${PORT}`));

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZUJ Zoom - بوابة الطالب</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex font-sans">
+
+  <!-- القائمة الجانبية (Sidebar) مثل الصور -->
+  <aside class="w-64 bg-white border-l p-4 flex flex-col justify-between hidden md:flex">
+    <div>
+      <div class="flex items-center gap-2 mb-6">
+        <div class="bg-green-700 text-white p-2 rounded-lg font-bold">ZUJ</div>
+        <div>
+          <h1 class="font-bold text-green-800 text-sm">زووم</h1>
+          <p class="text-[10px] text-gray-500">جامعة الزيتونة الأردنية</p>
+        </div>
+      </div>
+      <p class="text-xs text-gray-400 mb-2">مساحة العمل</p>
+      <nav class="space-y-1">
+        <a href="#" class="flex items-center gap-2 bg-green-50 text-green-800 px-3 py-2 rounded-lg font-bold text-xs">💻 ملخص</a>
+        <a href="#" class="flex items-center gap-2 text-gray-600 px-3 py-2 rounded-lg text-xs hover:bg-gray-50">📖 جدول الحضور</a>
+      </nav>
+    </div>
+    <div class="border-t pt-3">
+      <span id="studentBadge" class="text-xs font-bold text-green-800"></span>
+      <button onclick="localStorage.clear(); location.href='index.html';" class="mt-2 text-red-600 text-xs flex items-center gap-1">🚪 عائِد للخروج</button>
+    </div>
+  </aside>
+
+  <!-- المحتوى الرئيسي -->
+  <main class="flex-1 p-4 md:p-8 space-y-6 overflow-y-auto">
+    <header class="flex justify-between items-center border-b pb-4">
+      <div>
+        <h2 class="text-xl font-bold text-gray-800">نظرة عامة / زوج زووم</h2>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="headerEmail" class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-xs font-bold"></span>
+      </div>
+    </header>
+
+    <!-- شاشة البث المباشر مع تكبير الشاشة (Fullscreen) وأزرار طافية -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 space-y-4">
+        <div id="videoContainer" class="bg-black rounded-2xl overflow-hidden relative flex flex-col items-center justify-center h-72 md:h-96 shadow-lg">
+          <video id="remoteVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+          <div id="videoPlaceholder" class="text-white text-center absolute">
+            <p class="font-bold text-sm">في انتظار بدء بث المحاضر...</p>
+          </div>
+
+          <!-- الأزرار الطافية عند تكبير الشاشة أو البث -->
+          <div class="absolute bottom-3 right-3 flex gap-2 bg-black/60 p-2 rounded-xl backdrop-blur">
+            <button onclick="toggleMic()" id="micToggleBtn" class="bg-green-700 text-white p-2 rounded-lg text-xs font-bold">🎤 المايك</button>
+            <button onclick="raiseHand()" class="bg-yellow-500 text-white p-2 rounded-lg text-xs font-bold">✋ رفع اليد</button>
+            <button onclick="toggleAudioOutput()" id="audioOutBtn" class="bg-blue-600 text-white p-2 rounded-lg text-xs font-bold">🔊 سبيكر</button>
+            <button onclick="toggleFullscreen()" class="bg-gray-700 text-white p-2 rounded-lg text-xs font-bold">🔲 تكبير</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- الدردشة والمشاركون -->
+      <div class="space-y-4">
+        <div class="bg-white p-4 rounded-2xl shadow border flex flex-col h-64">
+          <h3 class="font-bold text-xs text-green-800 mb-2">الدردشة الحية</h3>
+          <div id="chatBox" class="flex-1 overflow-y-auto border p-2 text-xs space-y-1 bg-gray-50 rounded-lg"></div>
+          <div class="flex gap-1 mt-2">
+            <input type="text" id="msgInput" placeholder="اكتب تعليقاً..." class="flex-1 border px-2 py-1 rounded-lg text-xs outline-none">
+            <button onclick="sendChat()" class="bg-green-700 text-white px-3 py-1 rounded-lg text-xs font-bold">إرسال</button>
+          </div>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl shadow border">
+          <h3 class="font-bold text-xs text-green-800 mb-2">المشاركون الحاضرون</h3>
+          <div id="usersList" class="text-xs space-y-1 max-h-32 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const socket = io();
+    const user = JSON.parse(localStorage.getItem('zuj_user'));
+    if (!user) window.location.href = 'index.html';
+
+    document.getElementById('headerEmail').innerText = user.email;
+    document.getElementById('studentBadge').innerText = user.name;
+    socket.emit('join-room', { ...user, roomId: 'zuj-main' });
+
+    let localStream = null;
+    let isMicMuted = false;
+    let isSpeaker = true;
+
+    // تفعيل المايك بوضوح مع منع الصدى (حل مشكلة عدم وجود صوت)
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false })
+      .then(stream => {
+        localStream = stream;
+        localStream.getAudioTracks()[0].enabled = false; // يبدأ مكتوماً اختيارياً
+      }).catch(e => console.log('ملاحظة المايك:', e));
+
+    function toggleMic() {
+      if (!localStream) return alert('المايك غير متاح');
+      isMicMuted = !isMicMuted;
+      localStream.getAudioTracks()[0].enabled = !isMicMuted;
+      const btn = document.getElementById('micToggleBtn');
+      btn.innerText = isMicMuted ? '🔇 مكتوم' : '🎤 المايك';
+      btn.className = isMicMuted ? 'bg-red-600 text-white p-2 rounded-lg text-xs font-bold' : 'bg-green-700 text-white p-2 rounded-lg text-xs font-bold';
+    }
+
+    // زر تبديل الصوت بين السماعة الداخلية (Earpiece) والسبيكر الخارجي
+    function toggleAudioOutput() {
+      isSpeaker = !isSpeaker;
+      const videoElem = document.getElementById('remoteVideo');
+      if (typeof videoElem.setSinkId === 'function') {
+        // يدعم تغيير مخرج الصوت إن توفر في المتصفح
+        alert(isSpeaker ? 'تم التبديل إلى السبيكر الخارجي 🔊' : 'تم التبديل إلى سماعة الأذن الداخلية 📞');
+      } else {
+        alert(isSpeaker ? 'وضع السبيكر الخارجي مفعل' : 'وضع السماعة الداخلية مفعل');
+      }
+      document.getElementById('audioOutBtn').innerText = isSpeaker ? '🔊 سبيكر' : '📞 مكالمة';
+    }
+
+    function raiseHand() {
+      socket.emit('raise-hand', { roomId: 'zuj-main' });
+      alert('تم رفع يدك بنجاح ✋');
+    }
+
+    function sendChat() {
+      const input = document.getElementById('msgInput');
+      if (input.value.trim()) {
+        socket.emit('send-message', { roomId: 'zuj-main', message: input.value.trim() });
+        input.value = '';
+      }
+    }
+
+    socket.on('new-message', ({ sender, message, time }) => {
+      const box = document.getElementById('chatBox');
+      box.innerHTML += `<div><b>${sender}</b>: ${message} <span class="text-[9px] text-gray-400">${time}</span></div>`;
+      box.scrollTop = box.scrollHeight;
+    });
+
+    socket.on('update-user-list', (users) => {
+      document.getElementById('usersList').innerHTML = users.map(u => `<div>• ${u.name} ${u.role === 'teacher' ? '(محاضر)' : ''}</div>`).join('');
+    });
+
+    socket.on('kicked-out', (msg) => { alert(msg); location.href = 'index.html'; });
+
+    function toggleFullscreen() {
+      const elem = document.getElementById('videoContainer');
+      if (!document.fullscreenElement) elem.requestFullscreen();
+      else document.exitFullscreen();
+    }
+  </script>
+</body>
+</html>

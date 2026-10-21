@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZUJ Zoom - لوحة المحاضر</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex font-sans">
+
+  <aside class="w-64 bg-white border-l p-4 flex flex-col justify-between hidden md:flex">
+    <div>
+      <div class="flex items-center gap-2 mb-6">
+        <div class="bg-green-700 text-white p-2 rounded-lg font-bold">ZUJ</div>
+        <div>
+          <h1 class="font-bold text-green-800 text-sm">زووم المعلم</h1>
+          <p class="text-[10px] text-gray-500">جامعة الزيتونة الأردنية</p>
+        </div>
+      </div>
+      <nav class="space-y-1">
+        <a href="#" class="flex items-center gap-2 bg-green-50 text-green-800 px-3 py-2 rounded-lg font-bold text-xs">💻 لوحة التحكم</a>
+      </nav>
+    </div>
+    <div class="border-t pt-3">
+      <button onclick="localStorage.clear(); location.href='index.html';" class="text-red-600 text-xs">🚪 خروج</button>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-4 md:p-8 space-y-6 overflow-y-auto">
+    <header class="flex justify-between items-center border-b pb-4">
+      <h2 class="text-xl font-bold text-gray-800">قاعات التدريس وإدارة البث</h2>
+      <span id="teacherEmail" class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-xs font-bold"></span>
+    </header>
+
+    <div id="handAlert" class="bg-yellow-500 text-black p-3 rounded-xl font-bold text-xs hidden shadow">⚠️ تنبيه: طالب رفع يده!</div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 space-y-4">
+        <!-- شاشة المعلم مع بث وعرض مشاركة الشاشة الشاملة -->
+        <div id="teacherVideoContainer" class="bg-black rounded-2xl overflow-hidden relative flex flex-col items-center justify-center h-80 shadow-lg">
+          <video id="teacherVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+          <div class="absolute bottom-3 right-3 flex gap-2 bg-black/60 p-2 rounded-xl backdrop-blur">
+            <button onclick="startScreenShare()" class="bg-green-700 text-white px-3 py-2 rounded-lg text-xs font-bold">🖥️ مشاركة الشاشة (لكل الأجهزة)</button>
+            <button onclick="endStream()" class="bg-red-700 text-white px-3 py-2 rounded-lg text-xs font-bold">🛑 إنهاء البث</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow border space-y-3">
+        <h3 class="font-bold text-xs text-green-800">إدارة الحضور والطلاب</h3>
+        <div id="studentsList" class="space-y-2 text-xs max-h-72 overflow-y-auto"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const socket = io();
+    const user = JSON.parse(localStorage.getItem('zuj_user'));
+    if (!user) window.location.href = 'index.html';
+
+    document.getElementById('teacherEmail').innerText = user.email;
+    socket.emit('join-room', { ...user, roomId: 'zuj-main' });
+
+    socket.on('hand-raised-alert', ({ studentName }) => {
+      const alertBox = document.getElementById('handAlert');
+      alertBox.innerText = `⚠️ الطالب ${studentName} رفع يده للمشاركة!`;
+      alertBox.classList.remove('hidden');
+      setTimeout(() => alertBox.classList.add('hidden'), 5000);
+    });
+
+    // مشاركة الشاشة الشاملة للاب توب، الآيباد، والهاتف
+    async function startScreenShare() {
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        document.getElementById('teacherVideo').srcObject = stream;
+        alert('تم تفعيل مشاركة الشاشة بنجاح لشرح الملفات والدروس!');
+      } catch (e) {
+        alert('تعذرت مشاركة الشاشة، تأكد من إذن المتصفح.');
+      }
+    }
+
+    socket.on('update-user-list', (users) => {
+      document.getElementById('studentsList').innerHTML = users.filter(u => u.role !== 'teacher').map(s => `
+        <div class="flex justify-between items-center border p-2 rounded-lg bg-gray-50">
+          <span>${s.name}</span>
+          <button onclick="socket.emit('kick-student', { targetSocketId: '${s.socketId}' })" class="bg-red-600 text-white px-2 py-1 rounded text-[10px]">طرد</button>
+        </div>
+      `).join('');
+    });
+
+    function endStream() {
+      if (confirm('هل تريد إنهاء البث وإغلاق المحاضرة للجميع؟')) {
+        socket.emit('end-stream', { roomId: 'zuj-main' });
+        location.href = 'index.html';
+      }
+    }
+  </script>
+</body>
+</html>
