@@ -37,6 +37,17 @@ const ZUJ = {
       err_generic: 'حدث خطأ غير متوقع',
 
       nav_home: 'الرئيسية', nav_history: 'سجل المحاضرات', nav_profile: 'الملف الشخصي', nav_lang: 'English',
+      nav_overview: 'ملخص', nav_attendance: 'حضور', nav_schedule: 'جدول المحاضرات', nav_courses: 'إدارة المواد',
+      welcome_student: 'مرحباً بعودتك', welcome_teacher: 'مساحة التدريس', dashboard_intro: 'كل ما تحتاجه لمتابعة التعلم في مكان واحد.',
+      live_rooms_title: 'محاضرات مفتوحة الآن', live_rooms_empty: 'لا توجد محاضرات مباشرة حالياً. ستظهر هنا عند بدء بث من أحد المدرسين.',
+      refresh: 'تحديث', attendance_title: 'سجل حضوري', attendance_empty: 'لا توجد سجلات حضور مرتبطة بحسابك بعد.',
+      attendance_count: 'محاضرة مسجلة', attendance_rate: 'متوسط الحضور', attendance_detail: 'تفاصيل المشاركة',
+      schedule_title: 'جدول المحاضرات', schedule_note: 'المواعيد المستقبلية غير متاحة حالياً. يمكنك الانضمام إلى المحاضرات المفتوحة أدناه.',
+      history_student_title: 'سجل التعلم', join_live: 'انضم للمحاضرة', opened_at: 'بدأت في', online_count: '{n} متصل',
+      participation_label: 'المشاركة', joins_label: 'مرات الانضمام', handraises_label: 'رفع اليد', chats_label: 'الرسائل',
+      greeting_teacher: 'مرحباً، {name}', teacher_subtitle: 'أدر محاضراتك وتابع حضور طلابك.',
+      role_student_note: 'تابع محاضراتك المباشرة وسجل حضورك', role_teacher_note: 'أنشئ قاعاتك وابدأ البث لطلابك',
+      login_title: 'مساحة تعليمية واحدة، من أي مكان', login_description: 'أدخل بياناتك الجامعية للمتابعة إلى قاعتك.',
       profile_title: 'الملف الشخصي والإعدادات',
       change_photo: 'رفع / تغيير الصورة', remove_photo: 'حذف الصورة',
       language: 'اللغة', logout: 'تسجيل الخروج', close: 'إغلاق',
@@ -79,7 +90,10 @@ const ZUJ = {
       share_link_invalid: 'أدخل رابطاً صالحاً يبدأ بـ https:// أو http://',
       resource_shared: 'تمت مشاركة رابط المورد مع الطلاب',
       open_resource: 'فتح المورد',
-      annotation: '✏️ قلم الشرح', annotation_on: '✏️ إيقاف القلم', clear_annotation: 'مسح الشرح',
+      annotation: 'قلم الشرح', annotation_on: 'إيقاف القلم', clear_annotation: 'مسح الشرح',
+      annotation_pen: 'قلم', annotation_eraser: 'ممحاة', annotation_color: 'لون القلم', annotation_width: 'سماكة الخط',
+      color_coral: 'مرجاني', color_green: 'أخضر', color_gold: 'ذهبي', color_blue: 'أزرق',
+      width_fine: 'رفيع', width_medium: 'متوسط', width_bold: 'عريض',
       quality_connecting: 'جودة الاتصال: جارٍ القياس',
       quality_good: 'اتصال جيد', quality_fair: 'اتصال متوسط', quality_poor: 'اتصال ضعيف',
       teacher_raised_hand: 'رفع المعلم يده', teacher_lowered_hand: 'أنزل المعلم يده',
@@ -192,6 +206,17 @@ const ZUJ = {
       err_generic: 'Something went wrong',
 
       nav_home: 'Home', nav_history: 'History', nav_profile: 'Profile', nav_lang: 'العربية',
+      nav_overview: 'Overview', nav_attendance: 'Attendance', nav_schedule: 'Schedule', nav_courses: 'Course codes',
+      welcome_student: 'Welcome back', welcome_teacher: 'Teaching workspace', dashboard_intro: 'Everything you need to keep learning moving.',
+      live_rooms_title: 'Open lectures now', live_rooms_empty: 'No live lectures right now. Rooms appear here when a teacher starts broadcasting.',
+      refresh: 'Refresh', attendance_title: 'My attendance', attendance_empty: 'No attendance records are linked to your account yet.',
+      attendance_count: 'Lectures attended', attendance_rate: 'Average attendance', attendance_detail: 'Participation details',
+      schedule_title: 'Lecture schedule', schedule_note: 'Future class times are not available yet. Join any open lecture below.',
+      history_student_title: 'Learning history', join_live: 'Join lecture', opened_at: 'Started', online_count: '{n} online',
+      participation_label: 'Participation', joins_label: 'Joins', handraises_label: 'Hand raises', chats_label: 'Messages',
+      greeting_teacher: 'Welcome, {name}', teacher_subtitle: 'Manage lectures and follow student attendance.',
+      role_student_note: 'Join live lectures and follow your attendance', role_teacher_note: 'Create rooms and broadcast to your students',
+      login_title: 'One learning space, wherever you are', login_description: 'Use your university details to continue to your classroom.',
       profile_title: 'Profile & Settings',
       change_photo: 'Upload / change photo', remove_photo: 'Remove photo',
       language: 'Language', logout: 'Log out', close: 'Close',
@@ -234,7 +259,10 @@ const ZUJ = {
       share_link_invalid: 'Enter a valid link starting with https:// or http://',
       resource_shared: 'The resource link was shared with students',
       open_resource: 'Open resource',
-      annotation: '✏️ Annotate', annotation_on: '✏️ Stop annotating', clear_annotation: 'Clear annotations',
+      annotation: 'Annotate', annotation_on: 'Stop annotating', clear_annotation: 'Clear annotations',
+      annotation_pen: 'Pen', annotation_eraser: 'Eraser', annotation_color: 'Pen color', annotation_width: 'Stroke width',
+      color_coral: 'Coral', color_green: 'Green', color_gold: 'Gold', color_blue: 'Blue',
+      width_fine: 'Fine', width_medium: 'Medium', width_bold: 'Bold',
       quality_connecting: 'Connection: measuring',
       quality_good: 'Good connection', quality_fair: 'Fair connection', quality_poor: 'Poor connection',
       teacher_raised_hand: 'The instructor raised a hand', teacher_lowered_hand: 'The instructor lowered their hand',
@@ -442,11 +470,14 @@ const ZUJ = {
   },
 
   headerHTML() {
-    return `<header class="bg-green-700 text-white shadow">
+    return `<header class="zuj-header">
       <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-        <div>
-          <div class="text-xl font-bold">ZUJ Zoom</div>
-          <div class="text-xs opacity-90">${this.esc(this.t('brand_uni'))} · ${this.esc(this.t('brand_uni_en'))}</div>
+        <div class="flex items-center gap-3">
+          <a href="/" aria-label="ZUJ Zoom home" class="role-mark" style="width:42px;height:42px;border-radius:13px;font-weight:800;text-decoration:none">Z</a>
+          <div>
+            <div class="text-lg font-bold leading-tight">ZUJ Zoom</div>
+            <div class="text-xs text-gray-500">${this.esc(this.t('brand_uni'))}</div>
+          </div>
         </div>
         <div id="hdrUser" class="flex items-center gap-2 text-sm"></div>
       </div>
@@ -463,34 +494,65 @@ const ZUJ = {
     const self = this;
     let user = this.user();
     const isTeacher = user.role === 'teacher';
-
-    const nav = document.createElement('nav');
-    nav.className = 'fixed bottom-0 inset-x-0 z-40 bg-white border-t shadow-[0_-2px_12px_rgba(0,0,0,.08)]';
-    const row = document.createElement('div');
-    row.className = 'max-w-3xl mx-auto grid ' + (isTeacher ? 'grid-cols-4' : 'grid-cols-3');
-    nav.appendChild(row);
-
+    const items = isTeacher
+      ? [['home','nav_overview','home'],['attendance','nav_attendance','attendance'],['schedule','nav_schedule','schedule'],['history','nav_history','history']]
+      : [['home','nav_overview','home'],['attendance','nav_attendance','attendance'],['schedule','nav_schedule','schedule'],['history','nav_history','history']];
+    const iconPaths = {
+      home:'<path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/>',
+      attendance:'<path d="M8 4h8"/><path d="M7 3h10v4H7z"/><path d="M6 5H4v16h16V5h-2"/><path d="m8 13 2 2 5-5"/>',
+      schedule:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
+      history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+    };
+    const desktop = document.createElement('aside');
+    desktop.className = 'zuj-sidebar';
+    desktop.setAttribute('aria-label',this.t('nav_home'));
+    const label = document.createElement('div'); label.className='zuj-sidebar-label'; label.textContent=isTeacher?this.t('role_teacher'):this.t('role_student');
+    desktop.appendChild(label);
+    const mobile = document.createElement('nav'); mobile.className='zuj-bottom-nav'; mobile.setAttribute('aria-label',this.t('nav_home'));
     const btns = {};
-    function item(id, iconNode, label, fn) {
+    function makeItem(id, labelKey) {
       const b = document.createElement('button');
-      b.className = 'flex flex-col items-center justify-center gap-0.5 py-2 text-xs font-bold text-gray-500 hover:text-green-700';
-      const ic = document.createElement('div'); ic.className = 'h-6 flex items-center text-xl';
-      if (typeof iconNode === 'string') ic.textContent = iconNode; else ic.appendChild(iconNode);
-      const lb = document.createElement('div'); lb.textContent = label;
-      b.append(ic, lb); b.onclick = fn; row.appendChild(b); btns[id] = b; return b;
+      b.type='button'; b.className='zuj-nav-item'; b.dataset.nav=id;
+      const ic=document.createElement('span');ic.className='zuj-nav-icon';ic.setAttribute('aria-hidden','true');
+      ic.innerHTML='<svg viewBox="0 0 24 24">'+iconPaths[id]+'</svg>';
+      const lb=document.createElement('span');lb.textContent=self.t(labelKey);b.append(ic,lb);
+      const fn=handlers['on'+id.charAt(0).toUpperCase()+id.slice(1)];
+      b.onclick=()=>{setActive(id);if(fn)fn();};
+      desktop.appendChild(b);
+      const mb=b.cloneNode(true);mb.onclick=b.onclick;mobile.appendChild(mb);
+      btns[id]=[b,mb];return b;
+    }
+    items.forEach(([id,key])=>makeItem(id,key));
+    const tools=document.createElement('div');tools.className='zuj-sidebar-profile';
+    const profBtn=document.createElement('button');profBtn.type='button';profBtn.className='zuj-nav-item';profBtn.append(this.avatarEl(user.name,user.avatar,30));
+    const profLabel=document.createElement('span');profLabel.textContent=this.t('nav_profile');profBtn.appendChild(profLabel);profBtn.onclick=openSheet;
+    const langBtn=document.createElement('button');langBtn.type='button';langBtn.className='zuj-nav-item';langBtn.textContent=this.t('nav_lang');langBtn.onclick=()=>this.toggleLang();
+    tools.append(profBtn,langBtn);desktop.appendChild(tools);
+    const headerUser = document.getElementById('hdrUser');
+    let headerProfileButton = null, headerProfileName = null;
+    if (headerUser) {
+      headerProfileButton = document.createElement('button');
+      headerProfileButton.type = 'button';
+      headerProfileButton.className = 'zuj-header-action';
+      headerProfileButton.setAttribute('aria-label', this.t('nav_profile'));
+      headerProfileButton.onclick = openSheet;
+      const headerAvatar = self.avatarEl(user.name, user.avatar, 30);
+      headerAvatar.classList.add('zuj-avatar');
+      headerProfileName = document.createElement('span');
+      headerProfileName.className = 'hidden sm:inline';
+      headerProfileName.textContent = user.name;
+      headerProfileButton.append(headerAvatar, headerProfileName);
+      const headerLanguage = document.createElement('button');
+      headerLanguage.type = 'button';
+      headerLanguage.className = 'zuj-header-action';
+      headerLanguage.textContent = this.t('nav_lang');
+      headerLanguage.setAttribute('aria-label', this.t('nav_lang'));
+      headerLanguage.onclick = () => self.toggleLang();
+      headerUser.replaceChildren(headerProfileButton, headerLanguage);
     }
 
-    item('home', '🏠', this.t('nav_home'), () => { setActive('home'); handlers.onHome && handlers.onHome(); });
-    if (isTeacher) item('history', '📊', this.t('nav_history'), () => { setActive('history'); handlers.onHistory && handlers.onHistory(); });
-    const profBtn = item('profile', this.avatarEl(user.name, user.avatar, 24), this.t('nav_profile'), openSheet);
-    item('lang', '🌐', this.t('nav_lang'), () => this.toggleLang());
-
     function setActive(id) {
-      ['home', 'history'].forEach((k) => {
-        if (!btns[k]) return;
-        btns[k].classList.toggle('text-green-700', k === id);
-        btns[k].classList.toggle('text-gray-500', k !== id);
-      });
+      Object.keys(btns).forEach((k)=>btns[k].forEach((b)=>b.classList.toggle('is-active',k===id)));
     }
     setActive('home');
 
@@ -529,8 +591,9 @@ const ZUJ = {
         <button id="pfLogout" class="w-full py-2 rounded-lg bg-red-600 text-white font-bold text-sm hover:bg-red-700">${this.esc(this.t('logout'))}</button>
       </div>`;
     document.body.appendChild(sheet);
-    document.body.appendChild(nav);
-    document.body.style.paddingBottom = '4.5rem';
+    const main=document.querySelector('.zuj-layout');
+    if(main)main.insertBefore(desktop,main.firstChild);else document.body.appendChild(desktop);
+    document.body.appendChild(mobile);
 
     const q = (s) => sheet.querySelector(s);
     function paintSheet() {
@@ -547,9 +610,16 @@ const ZUJ = {
         b.onclick = () => { if (!on) self.setLang(b.dataset.l); };
       });
       // refresh nav avatar
-      const ic = profBtn.firstChild; ic.innerHTML = ''; ic.appendChild(self.avatarEl(user.name, user.avatar, 24));
-      const hu = document.getElementById('hdrUser');
-      if (hu) { hu.innerHTML = ''; hu.appendChild(self.avatarEl(user.name, user.avatar, 30)); const sp = document.createElement('span'); sp.className = 'hidden sm:inline'; sp.textContent = user.name; hu.appendChild(sp); }
+      const existing=profBtn.querySelector('.zuj-avatar');if(existing)existing.remove();
+      const avatar=self.avatarEl(user.name,user.avatar,30);avatar.classList.add('zuj-avatar');profBtn.insertBefore(avatar,profLabel);
+      if (headerProfileButton && headerProfileName) {
+        const headerOldAvatar = headerProfileButton.querySelector('.zuj-avatar');
+        if (headerOldAvatar) headerOldAvatar.remove();
+        const headerNewAvatar = self.avatarEl(user.name, user.avatar, 30);
+        headerNewAvatar.classList.add('zuj-avatar');
+        headerProfileButton.insertBefore(headerNewAvatar, headerProfileName);
+        headerProfileName.textContent = user.name;
+      }
     }
     function openSheet() { paintSheet(); sheet.classList.remove('hidden'); }
     function closeSheet() { sheet.classList.add('hidden'); }

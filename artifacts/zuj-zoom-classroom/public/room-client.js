@@ -11,7 +11,8 @@ const Room = (function () {
   let localStream = null, screenStream = null;
   let micOn = false, camOn = false, muteLock = false, handUp = false, sharing = false;
   let teacherId = null, lastRoster = null, ended = false;
-  let qualityTimer = null, fullscreenFallback = false, annotationEnabled = false;
+  let qualityTimer = null, fullscreenFallback = false, annotationEnabled = false, annotationErasing = false;
+  let annotationColor = '#f04438', annotationWidth = 0.005;
   let hideOverlayTimer = null, outputDeviceIndex = 0, annotationSegments = [];
   const cb = {};
 
@@ -46,8 +47,15 @@ const Room = (function () {
             <button id="rc-overlay-cam" class="rc-btn rc-mini rc-off" type="button"></button>
             <button id="rc-overlay-hand" class="rc-btn rc-mini rc-off hidden" type="button"></button>
             <button id="rc-audio-out" class="rc-btn rc-mini rc-dark hidden" type="button"></button>
-            <button id="rc-annotate" class="rc-btn rc-mini rc-dark hidden" type="button"></button>
-            <button id="rc-clear-annotation" class="rc-btn rc-mini rc-dark hidden" type="button"></button>
+            <div id="rc-annotation-tools" class="annotation-tools hidden" role="group" aria-label="${ZUJ.esc(t('annotation'))}">
+              <button id="rc-annotate" class="rc-btn rc-mini rc-dark" type="button" aria-label="${ZUJ.esc(t('annotation'))}" title="${ZUJ.esc(t('annotation'))}" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="m14 7 3 3"/></svg></button>
+              <button id="rc-eraser" class="rc-btn rc-mini rc-dark" type="button" aria-label="${ZUJ.esc(t('annotation_eraser'))}" title="${ZUJ.esc(t('annotation_eraser'))}" aria-pressed="false"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-8 8H8l-4-4a2 2 0 0 1 0-1Z"/><path d="m8 20 8-9"/></svg></button>
+              <label class="sr-only" for="rc-annotation-color">${ZUJ.esc(t('annotation_color'))}</label>
+              <input id="rc-annotation-color" type="color" value="#f04438" aria-label="${ZUJ.esc(t('annotation_color'))}" title="${ZUJ.esc(t('annotation_color'))}">
+              <label class="sr-only" for="rc-annotation-width">${ZUJ.esc(t('annotation_width'))}</label>
+              <select id="rc-annotation-width" aria-label="${ZUJ.esc(t('annotation_width'))}"><option value="0.003">${ZUJ.esc(t('width_fine'))}</option><option value="0.005" selected>${ZUJ.esc(t('width_medium'))}</option><option value="0.008">${ZUJ.esc(t('width_bold'))}</option></select>
+              <button id="rc-clear-annotation" class="rc-btn rc-mini rc-dark" type="button" aria-label="${ZUJ.esc(t('clear_annotation'))}" title="${ZUJ.esc(t('clear_annotation'))}"><svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg></button>
+            </div>
           </div>
         </div>
         <div id="rc-controls" class="flex flex-wrap gap-2"></div>
@@ -126,7 +134,10 @@ const Room = (function () {
     };
     $('rc-audio-out').onclick = switchAudioOutput;
     $('rc-annotate').onclick = toggleAnnotation;
+    $('rc-eraser').onclick = toggleEraser;
     $('rc-clear-annotation').onclick = clearAnnotations;
+    $('rc-annotation-color').oninput = (e) => { annotationColor = e.target.value; annotationErasing = false; updateAnnotationControls(); };
+    $('rc-annotation-width').onchange = (e) => { annotationWidth = Number(e.target.value); };
     $('rc-player').addEventListener('pointermove', revealOverlay);
     $('rc-player').addEventListener('touchstart', revealOverlay, { passive: true });
     window.addEventListener('resize', resizeAnnotationCanvas);
@@ -161,14 +172,14 @@ const Room = (function () {
     $('rc-overlay-hand').classList.remove('hidden');
     $('rc-audio-out').classList.toggle('hidden', role !== 'student');
     $('rc-audio-out').textContent = t('audio_output');
-    $('rc-annotate').classList.toggle('hidden', role !== 'teacher');
-    $('rc-clear-annotation').classList.toggle('hidden', role !== 'teacher');
+    $('rc-annotation-tools').classList.toggle('hidden', role !== 'teacher');
     $('rc-overlay-mic').disabled = $('rc-overlay-cam').disabled = $('rc-overlay-hand').disabled = !active;
     $('rc-audio-out').disabled = !active;
     $('rc-annotate').disabled = $('rc-clear-annotation').disabled = !active;
+    $('rc-eraser').disabled = $('rc-annotation-color').disabled = $('rc-annotation-width').disabled = !active;
     $('rc-quality-dot').className = 'w-2 h-2 rounded-full bg-gray-400';
     $('rc-quality-text').textContent = t('quality_connecting');
-    annotationEnabled = false; annotationSegments = [];
+    annotationEnabled = false; annotationErasing = false; annotationSegments = [];
     drawAnnotations();
     updateAnnotationControls();
     $('rc-camwrap').classList.add('hidden'); $('rc-cams').innerHTML = '';
@@ -261,6 +272,7 @@ const Room = (function () {
     });
     $('rc-audio-out').disabled = !active;
     $('rc-annotate').disabled = $('rc-clear-annotation').disabled = !active;
+    $('rc-eraser').disabled = $('rc-annotation-color').disabled = $('rc-annotation-width').disabled = !active;
     const sh = $('rc-share');
     if (sh) { sh.textContent = t(sharing ? 'stop_share' : 'share_screen'); sh.className = 'rc-btn ' + (sharing ? 'rc-red' : 'rc-off'); }
     updateAnnotationControls();
@@ -457,16 +469,29 @@ const Room = (function () {
   function updateAnnotationControls() {
     const canvas = $('rc-annotation'), button = $('rc-annotate');
     if (!canvas || !button) return;
-    button.textContent = t(annotationEnabled ? 'annotation_on' : 'annotation');
-    button.className = 'rc-btn rc-mini ' + (annotationEnabled ? 'rc-amber' : 'rc-dark') + (role === 'teacher' ? '' : ' hidden');
+    button.title = t(annotationEnabled ? 'annotation_on' : 'annotation');
+    button.setAttribute('aria-label',button.title);
+    button.setAttribute('aria-pressed',String(annotationEnabled && !annotationErasing));
+    button.className = 'rc-btn rc-mini ' + (annotationEnabled && !annotationErasing ? 'rc-amber' : 'rc-dark');
+    const eraser=$('rc-eraser');
+    eraser.classList.toggle('rc-amber',annotationEnabled&&annotationErasing);
+    eraser.setAttribute('aria-pressed',String(annotationErasing));
     canvas.style.pointerEvents = role === 'teacher' && annotationEnabled ? 'auto' : 'none';
-    canvas.style.cursor = role === 'teacher' && annotationEnabled ? 'crosshair' : 'default';
-    $('rc-clear-annotation').classList.toggle('hidden', role !== 'teacher' || !annotationEnabled);
+    canvas.style.cursor = role === 'teacher' && annotationEnabled ? (annotationErasing ? 'cell' : 'crosshair') : 'default';
     if (annotationEnabled) revealOverlay();
   }
   function toggleAnnotation() {
     if (role !== 'teacher') return;
-    annotationEnabled = !annotationEnabled;
+    if (annotationEnabled && !annotationErasing) annotationEnabled = false;
+    else { annotationEnabled = true; annotationErasing = false; }
+    if (!annotationEnabled) annotationErasing = false;
+    updateAnnotationControls();
+    refreshButtons();
+  }
+  function toggleEraser() {
+    if (role !== 'teacher') return;
+    annotationEnabled = true;
+    annotationErasing = !annotationErasing;
     updateAnnotationControls();
     refreshButtons();
   }
@@ -492,10 +517,11 @@ const Room = (function () {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
     annotationSegments.forEach((segment) => {
+      ctx.globalCompositeOperation = segment.color === '#000000' ? 'destination-out' : 'source-over';
       ctx.beginPath();
       ctx.moveTo(segment.x1 * rect.width, segment.y1 * rect.height);
       ctx.lineTo(segment.x2 * rect.width, segment.y2 * rect.height);
-      ctx.strokeStyle = segment.color || '#ff2d55';
+      ctx.strokeStyle = segment.color || '#f04438';
       ctx.lineWidth = (segment.width || 0.004) * Math.min(rect.width, rect.height);
       ctx.lineCap = 'round';
       ctx.stroke();
@@ -520,7 +546,8 @@ const Room = (function () {
     const point = canvasPoint(event);
     const segment = {
       type: 'stroke', x1: annotationPointer.x, y1: annotationPointer.y,
-      x2: point.x, y2: point.y, color: '#ff2d55', width: 0.004,
+      x2: point.x, y2: point.y, color: annotationErasing ? '#000000' : annotationColor,
+      width: annotationErasing ? Math.max(0.015, annotationWidth) : annotationWidth,
     };
     annotationPointer = point;
     addAnnotationSegment(segment);
@@ -968,7 +995,9 @@ const Room = (function () {
       if (segment.type === 'clear') {
         annotationSegments = [];
         drawAnnotations();
-      } else if (segment.type === 'stroke') {
+      } else if (segment.type === 'stroke' && [segment.x1,segment.y1,segment.x2,segment.y2,segment.width].every(Number.isFinite) &&
+          [segment.x1,segment.y1,segment.x2,segment.y2].every((n)=>n>=0&&n<=1) &&
+          typeof segment.color === 'string' && /^#[0-9a-f]{6}$/i.test(segment.color)) {
         addAnnotationSegment(segment);
       }
     });

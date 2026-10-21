@@ -160,6 +160,7 @@ app.get('/classroom-api/codes', auth('teacher'), (req, res) => {
       const r = rooms.get(c.code);
       return Object.assign({}, c, {
         live: isLive(r),
+        startedAt: isLive(r) ? r.startedAt : null,
         online: r ? [...r.students.values()].filter((s) => s.socketId).length : 0,
       });
     });
@@ -212,10 +213,52 @@ app.get('/classroom-api/history/:id', auth('teacher'), (req, res) => {
   res.json({ lecture: h });
 });
 
+/* ---------- student schedule and attendance (read-only views of existing data) ---------- */
+app.get('/classroom-api/student/attendance', auth('student'), (req, res) => {
+  const lectures = db.history
+    .filter((h) => Array.isArray(h.students) && h.students.some((s) => s.email === req.user.email))
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map((h) => {
+      const student = h.students.find((s) => s.email === req.user.email);
+      return {
+        id: h.id,
+        code: h.code,
+        subject: h.subject,
+        section: h.section,
+        teacherName: h.teacherName,
+        startedAt: h.startedAt,
+        endedAt: h.endedAt,
+        durationSec: h.durationSec,
+        presentSec: student.presentSec,
+        percent: student.percent,
+        joins: student.joins,
+        handRaises: student.handRaises,
+        chats: student.chats,
+        participation: student.participation,
+      };
+    });
+  res.json({ lectures });
+});
+
 /* =====================================================================
    Live rooms
    ===================================================================== */
 const rooms = new Map(); // code -> room
+
+app.get('/classroom-api/open-rooms', auth('student'), (req, res) => {
+  const openRooms = [...rooms.values()]
+    .filter((room) => isLive(room))
+    .map((room) => ({
+      code: room.code,
+      subject: room.subject,
+      section: room.section,
+      teacherName: room.teacherName,
+      startedAt: room.startedAt,
+      online: [...room.students.values()].filter((student) => student.socketId).length,
+    }))
+    .sort((a, b) => b.startedAt - a.startedAt);
+  res.json({ rooms: openRooms });
+});
 
 function getRoom(code) {
   let r = rooms.get(code);

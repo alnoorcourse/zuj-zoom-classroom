@@ -4,36 +4,50 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/portal.css">
   <title>ZUJ Zoom</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/common.js"></script>
-  <style>body{background:#f0fdf4;font-family:Tahoma,sans-serif}</style>
 </head>
 <body>
   <div id="hdr"></div>
-  <main class="max-w-6xl mx-auto p-3 sm:p-4 flex flex-col gap-4">
-
-    <!-- Card 1: Join class -->
-    <section id="card-join" class="bg-white rounded-xl shadow border-t-4 border-green-700 p-4">
-      <h2 class="font-bold text-green-700 mb-3">🔑 <span data-i18n="card_join_title"></span></h2>
-      <form id="joinForm" class="flex gap-2">
-        <input id="code" required maxlength="20" dir="ltr" autocomplete="off" autocapitalize="none" data-i18n-ph="code_ph"
-               class="flex-1 min-w-0 px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-600 outline-none text-start font-mono">
-        <button id="joinBtn" class="bg-green-700 text-white px-5 rounded-lg font-bold hover:bg-green-800 disabled:opacity-50" data-i18n="join_btn"></button>
-      </form>
-      <p id="joinErr" class="text-red-600 text-xs font-bold mt-2"></p>
-      <div id="joinedBox" class="hidden flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <div class="text-xs text-gray-500" data-i18n="joined_to"></div>
-          <div id="joinedName" class="font-bold text-gray-800"></div>
+  <div class="zuj-layout">
+    <main class="zuj-main flex flex-col gap-5">
+      <section class="px-1 py-2" id="studentOverview">
+        <p class="zuj-eyebrow" data-i18n="role_student"></p>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div><h1 class="zuj-title" data-i18n="welcome_student"></h1><p class="zuj-subtitle mt-2" data-i18n="dashboard_intro"></p></div>
+          <div id="studentStats" class="text-sm text-gray-500"></div>
         </div>
-        <button id="leaveBtn" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-bold text-sm hover:bg-gray-300" data-i18n="leave_btn"></button>
-      </div>
-    </section>
-
-    <!-- Cards 2-4: stream, chat, participants (rendered by room-client.js) -->
-    <div id="roomGrid"></div>
-  </main>
+      </section>
+      <section id="card-join" class="bg-white p-4 sm:p-5">
+        <div class="flex items-center gap-3 mb-3"><span class="role-mark" style="width:42px;height:42px;border-radius:13px"><svg viewBox="0 0 24 24"><path d="M8 12h8"/><path d="M10 8 6 12l4 4"/><path d="M14 8h4v8h-4"/></svg></span><div><h2 class="font-bold text-gray-800" data-i18n="card_join_title"></h2><p class="text-xs text-gray-500" data-i18n="code_label"></p></div></div>
+        <form id="joinForm" class="flex gap-2">
+          <input id="code" required maxlength="20" dir="ltr" autocomplete="off" autocapitalize="none" data-i18n-ph="code_ph" class="flex-1 min-w-0 px-3 py-2 border rounded-xl focus:ring-2 focus:ring-green-600 outline-none text-start font-mono">
+          <button id="joinBtn" class="bg-green-700 text-white px-5 rounded-xl font-bold hover:bg-green-800 disabled:opacity-50" data-i18n="join_btn"></button>
+        </form>
+        <p id="joinErr" class="zuj-error mt-2" role="alert"></p>
+        <div id="joinedBox" class="hidden flex items-center justify-between gap-3 flex-wrap">
+          <div><div class="text-xs text-gray-500" data-i18n="joined_to"></div><div id="joinedName" class="font-bold text-gray-800"></div></div>
+          <button id="leaveBtn" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-xl font-bold text-sm hover:bg-gray-200" data-i18n="leave_btn"></button>
+        </div>
+      </section>
+      <section id="studentSchedule" class="bg-white p-4 sm:p-5">
+        <div class="flex items-start justify-between gap-3 mb-4">
+          <div><p class="zuj-eyebrow" data-i18n="nav_schedule"></p><h2 class="text-xl font-bold mt-1" data-i18n="live_rooms_title"></h2><p class="text-xs text-gray-500 mt-1" data-i18n="schedule_note"></p></div>
+          <button id="refreshRooms" type="button" class="px-3 py-2 rounded-lg border text-sm font-bold text-green-800 hover:bg-green-50" data-i18n="refresh"></button>
+        </div>
+        <div id="roomsStatus" class="text-sm text-gray-500 mb-2" aria-live="polite"></div>
+        <div id="openRooms" class="grid md:grid-cols-2 gap-3"></div>
+      </section>
+      <section id="studentAttendance" class="bg-white p-4 sm:p-5">
+        <div class="flex items-end justify-between gap-3 mb-4"><div><p class="zuj-eyebrow" data-i18n="nav_attendance"></p><h2 id="attendanceHeading" class="text-xl font-bold mt-1" data-i18n="attendance_title"></h2></div><div id="attendanceSummary" class="text-sm text-gray-500"></div></div>
+        <div id="attendanceStatus" role="status" class="text-sm text-gray-500 mb-2"></div>
+        <div id="attendanceList" class="grid gap-3"></div>
+      </section>
+      <section id="roomGrid"></section>
+    </main>
+  </div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/room-client.js"></script>
@@ -43,7 +57,14 @@
     const $ = (id) => document.getElementById(id);
     $('hdr').innerHTML = ZUJ.headerHTML();
     ZUJ.applyI18n();
-    ZUJ.mountNav({});
+      const nav = ZUJ.mountNav({
+        onHome: () => scrollToSection('studentOverview'),
+        onAttendance: () => { $('attendanceHeading').textContent=ZUJ.t('attendance_title'); loadAttendance(); scrollToSection('studentAttendance'); },
+        onSchedule: () => { loadRooms(); scrollToSection('studentSchedule'); },
+        onHistory: () => { $('attendanceHeading').textContent=ZUJ.t('history_student_title'); loadAttendance(true); scrollToSection('studentAttendance'); },
+      });
+
+      function scrollToSection(id) { $(id).scrollIntoView({behavior:'smooth',block:'start'}); }
 
     function showJoined(info) {
       $('joinForm').classList.add('hidden');
@@ -80,6 +101,57 @@
       }
     });
     $('leaveBtn').onclick = () => Room.leave();
+    function roomCard(r) {
+      const card=document.createElement('article');card.className='border border-green-100 bg-green-50/50 rounded-2xl p-4 flex flex-col gap-3';
+      const top=document.createElement('div');top.className='flex items-start justify-between gap-2';
+      const text=document.createElement('div');
+      const title=document.createElement('h3');title.className='font-bold text-gray-800';title.textContent=r.subject+(r.section?' · '+ZUJ.t('section_word')+' '+r.section:'');
+      const teacher=document.createElement('p');teacher.className='text-sm text-gray-500 mt-1';teacher.textContent=r.teacherName||'';
+      text.append(title,teacher);
+      const live=document.createElement('span');live.className='inline-flex items-center gap-2 text-xs font-bold text-green-800';const dot=document.createElement('i');dot.className='zuj-live-mark';live.append(dot,document.createTextNode(ZUJ.t('live_badge')));
+      top.append(text,live);
+      const meta=document.createElement('div');meta.className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500';
+      const code=document.createElement('code');code.dir='ltr';code.className='font-mono bg-white border px-2 py-1 rounded-md text-gray-700';code.textContent=r.code;
+      const started=document.createElement('span');started.textContent=ZUJ.t('opened_at')+' · '+ZUJ.fmtDateTime(r.startedAt);
+      const online=document.createElement('span');online.textContent=ZUJ.t('online_count',{n:r.online||0});meta.append(code,started,online);
+      const join=document.createElement('button');join.type='button';join.className='w-full bg-green-700 text-white font-bold py-2.5 rounded-xl hover:bg-green-800';join.textContent=ZUJ.t('join_live');
+      join.onclick=async()=>{join.disabled=true;try{const res=await Room.join(r.code);if(!res.ok){$('joinErr').textContent=ZUJ.errText(res);return;}showJoined(res.info);$('card-stream').scrollIntoView({behavior:'smooth',block:'start'});}catch(err){$('joinErr').textContent=ZUJ.errText(err);}finally{join.disabled=false;}};
+      card.append(top,meta,join);return card;
+    }
+    async function loadRooms() {
+      const box=$('openRooms');box.replaceChildren();$('roomsStatus').textContent=ZUJ.t('checking');
+      try {
+        const data=await ZUJ.api('GET','/classroom-api/open-rooms');const rooms=Array.isArray(data.rooms)?data.rooms:[];
+        $('roomsStatus').textContent='';
+        if(!rooms.length){const empty=document.createElement('div');empty.className='zuj-empty md:col-span-2';empty.textContent=ZUJ.t('live_rooms_empty');box.appendChild(empty);return;}
+        rooms.forEach(r=>box.appendChild(roomCard(r)));
+      } catch(error) {$('roomsStatus').textContent=ZUJ.errText(error);const retry=document.createElement('button');retry.type='button';retry.className='ms-2 underline font-bold';retry.textContent=ZUJ.t('refresh');retry.onclick=loadRooms;$('roomsStatus').appendChild(retry);}
+    }
+    async function loadAttendance(historyMode) {
+      const box=$('attendanceList');box.replaceChildren();$('attendanceStatus').textContent=ZUJ.t('checking');
+      try {
+        const data=await ZUJ.api('GET','/classroom-api/student/attendance');const lectures=Array.isArray(data.lectures)?data.lectures:[];
+        $('attendanceStatus').textContent='';
+        const avg=lectures.length?Math.round(lectures.reduce((sum,x)=>sum+(Number(x.percent)||0),0)/lectures.length):0;
+        $('studentStats').textContent=ZUJ.t('attendance_count')+': '+lectures.length;
+        $('attendanceSummary').textContent=lectures.length?ZUJ.t('attendance_count')+': '+lectures.length+' · '+ZUJ.t('attendance_rate')+': '+avg+'%':'';
+        if(!lectures.length){const empty=document.createElement('div');empty.className='zuj-empty';empty.textContent=ZUJ.t('attendance_empty');box.appendChild(empty);return;}
+        lectures.forEach(lec=>{
+          const card=document.createElement('article');card.className='border border-gray-100 rounded-2xl p-4';
+          const heading=document.createElement('div');heading.className='flex flex-wrap items-start justify-between gap-3';
+          const title=document.createElement('div');const subject=document.createElement('h3');subject.className='font-bold text-gray-800';subject.textContent=lec.subject+(lec.section?' · '+ZUJ.t('section_word')+' '+lec.section:'');
+          const meta=document.createElement('p');meta.className='text-xs text-gray-500 mt-1';meta.textContent=(lec.teacherName||'')+' · '+ZUJ.fmtDateTime(lec.startedAt);title.append(subject,meta);
+          const percent=document.createElement('div');percent.className='text-end';const val=document.createElement('strong');val.className='text-xl text-green-800';val.textContent=(Number(lec.percent)||0)+'%';const cap=document.createElement('div');cap.className='text-[11px] text-gray-500';cap.textContent=ZUJ.t('th_attendance');percent.append(val,cap);heading.append(title,percent);
+          const progress=document.createElement('div');progress.className='mt-3 h-2 rounded-full bg-gray-100 overflow-hidden';const fill=document.createElement('div');fill.className='h-full bg-green-600 rounded-full';fill.style.width=Math.max(0,Math.min(100,Number(lec.percent)||0))+'%';progress.appendChild(fill);
+          const detail=document.createElement('div');detail.className='mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500';
+          [[ZUJ.t('th_present'),ZUJ.fmtDur(lec.presentSec)],[ZUJ.t('joins_label'),lec.joins],[ZUJ.t('handraises_label'),lec.handRaises],[ZUJ.t('chats_label'),lec.chats]].forEach(([k,v])=>{const item=document.createElement('span');item.textContent=k+': '+v;detail.appendChild(item);});
+          card.append(heading,progress,detail);box.appendChild(card);
+        });
+        if(historyMode){nav.setActive('history');}
+      } catch(error) {$('attendanceStatus').textContent=ZUJ.errText(error);const retry=document.createElement('button');retry.type='button';retry.className='ms-2 underline font-bold';retry.textContent=ZUJ.t('refresh');retry.onclick=()=>loadAttendance(historyMode);$('attendanceStatus').appendChild(retry);}
+    }
+    $('refreshRooms').onclick=loadRooms;
+    loadRooms();loadAttendance();
   }
 </script>
 </body>

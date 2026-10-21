@@ -4,20 +4,25 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/portal.css">
   <title>ZUJ Zoom</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/common.js"></script>
-  <style>body{background:#f0fdf4;font-family:Tahoma,sans-serif}</style>
 </head>
 <body>
   <div id="hdr"></div>
-  <main class="max-w-6xl mx-auto p-3 sm:p-4">
+  <div class="zuj-layout"><main class="zuj-main">
 
     <!-- ===================== HOME VIEW ===================== -->
     <div id="viewHome" class="flex flex-col gap-4">
+      <section id="teacherSummary" class="px-1 py-2">
+        <p class="zuj-eyebrow" data-i18n="role_teacher"></p>
+        <h1 id="teacherGreeting" class="zuj-title"></h1>
+        <p class="zuj-subtitle mt-2" data-i18n="teacher_subtitle"></p>
+      </section>
 
       <!-- Card 5: lecture code generator & management (teacher only) -->
-      <section id="card-codes" class="bg-white rounded-xl shadow border-t-4 border-green-700 p-4">
+      <section id="card-codes" class="bg-white p-4 sm:p-5">
         <h2 class="font-bold text-green-700">🗂️ <span data-i18n="card_codes"></span></h2>
         <p class="text-xs text-gray-500 mb-3" data-i18n="codes_hint"></p>
 
@@ -56,7 +61,7 @@
       <div id="histList"></div>
       <div id="histDetail" class="hidden"></div>
     </div>
-  </main>
+  </main></div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/room-client.js"></script>
@@ -70,12 +75,18 @@
 
   $('hdr').innerHTML = ZUJ.headerHTML();
   ZUJ.applyI18n();
-  const nav = ZUJ.mountNav({ onHome: showHome, onHistory: showHistory });
+  const nav = ZUJ.mountNav({
+    onHome: showHome,
+    onAttendance: () => { showHome('attendance'); setTimeout(() => $('card-people').scrollIntoView({behavior:'smooth',block:'start'}),80); },
+    onSchedule: () => { showHome('schedule'); setTimeout(() => $('card-codes').scrollIntoView({behavior:'smooth',block:'start'}),80); },
+    onHistory: showHistory,
+  });
+  $('teacherGreeting').textContent=t('greeting_teacher',{name:user.name});
 
   /* ------------------------- views ------------------------- */
-  function showHome() {
+  function showHome(activeTab) {
     $('viewHome').classList.remove('hidden'); $('viewHistory').classList.add('hidden');
-    nav.setActive('home'); loadCodes();
+    nav.setActive(activeTab || 'home'); loadCodes(); if(!activeTab)window.scrollTo({top:0,behavior:'smooth'});
   }
   function showHistory(openId) {
     $('viewHome').classList.add('hidden'); $('viewHistory').classList.remove('hidden');
@@ -109,7 +120,15 @@
   });
 
   async function loadCodes() {
-    try { codes = (await ZUJ.api('GET', '/classroom-api/codes')).codes; } catch (e) { return; }
+    const box=$('codeList'); box.replaceChildren();
+    const loading=document.createElement('div');loading.className='text-sm text-gray-500 sm:col-span-2';loading.textContent=t('checking');box.appendChild(loading);
+    try { codes = (await ZUJ.api('GET', '/classroom-api/codes')).codes; }
+    catch (e) {
+      box.replaceChildren();
+      const err=document.createElement('div');err.className='text-sm text-red-700 sm:col-span-2';err.textContent=ZUJ.errText(e);
+      const retry=document.createElement('button');retry.type='button';retry.className='ms-2 underline font-bold';retry.textContent=t('refresh');retry.onclick=loadCodes;
+      err.appendChild(retry);box.appendChild(err);return;
+    }
     renderCodes();
   }
 
@@ -132,7 +151,8 @@
       left.appendChild(ttl);
       if (c.live) {
         const lv = document.createElement('div'); lv.className = 'text-xs text-green-700 font-bold';
-        lv.textContent = t('live_badge') + ' · ' + t('students_online', { n: c.online });
+        lv.textContent = t('live_badge') + ' · ' + t('students_online', { n: c.online }) +
+          (c.startedAt ? ' · ' + t('opened_at') + ' ' + ZUJ.fmtTime(c.startedAt) : '');
         left.appendChild(lv);
       }
       const codeBox = document.createElement('div'); codeBox.className = 'flex items-center gap-1 shrink-0';
@@ -195,7 +215,7 @@
   async function loadHistory() {
     $('histDetail').classList.add('hidden'); $('histList').classList.remove('hidden');
     const box = $('histList');
-    box.innerHTML = '<h2 class="font-bold text-green-700 text-lg mb-3">📊 ' + esc(t('history_title')) + '</h2><div id="histItems" class="grid gap-3 sm:grid-cols-2"></div>';
+    box.innerHTML = '<h2 class="font-bold text-green-700 text-lg mb-3">' + esc(t('history_title')) + '</h2><div id="histItems" class="grid gap-3 sm:grid-cols-2"></div>';
     let list;
     try { list = (await ZUJ.api('GET', '/classroom-api/history')).history; } catch (e) { return; }
     const items = $('histItems');
