@@ -11,6 +11,8 @@ const Room = (function () {
   let localStream = null, screenStream = null;
   let micOn = false, camOn = false, muteLock = false, handUp = false, sharing = false;
   let teacherId = null, lastRoster = null, ended = false;
+  let qualityTimer = null, fullscreenFallback = false, annotationEnabled = false;
+  let hideOverlayTimer = null, outputDeviceIndex = 0, annotationSegments = [];
   const cb = {};
 
   /* ------------------------------------------------------------------ */
@@ -26,13 +28,27 @@ const Room = (function () {
           <h2 class="font-bold text-green-700">🎥 ${ZUJ.esc(t('card_stream'))}</h2>
           <div id="rc-meta" class="text-xs text-gray-500 font-semibold"></div>
         </div>
-        <div class="relative bg-slate-900 rounded-lg overflow-hidden aspect-video">
+        <div id="rc-player" class="relative bg-slate-900 rounded-lg overflow-hidden aspect-video">
           <video id="rc-main" autoplay playsinline class="w-full h-full object-contain bg-slate-900"></video>
+          <canvas id="rc-annotation" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
           <div id="rc-wait" class="absolute inset-0 flex items-center justify-center text-white text-center p-4 bg-slate-900/85 text-sm"><span id="rc-waittext"></span></div>
           <div id="rc-count" class="hidden absolute top-2 end-2 bg-black/65 text-white text-xs font-bold rounded-full px-3 py-1" title="${ZUJ.esc(t('attendees'))}">👥 <span id="rc-countnum">0</span></div>
           <div id="rc-timer" class="hidden absolute top-2 start-2 bg-black/65 text-white text-xs rounded-full px-3 py-1"></div>
           <div id="rc-label" class="absolute bottom-2 end-2 bg-black/55 text-white text-xs rounded px-2 py-1"></div>
+          <div class="absolute top-2 start-1/2 -translate-x-1/2 bg-black/45 text-white/60 text-[10px] tracking-widest px-2 py-1 rounded pointer-events-none">ZUJ ZOOM</div>
+          <div id="rc-quality" class="absolute top-2 start-2 bg-black/65 text-white text-[11px] rounded-full px-2 py-1 flex items-center gap-1" aria-live="polite">
+            <span id="rc-quality-dot" class="w-2 h-2 rounded-full bg-gray-400"></span><span id="rc-quality-text">${ZUJ.esc(t('quality_connecting'))}</span>
+          </div>
           <video id="rc-self" autoplay muted playsinline class="hidden absolute bottom-2 start-2 w-24 sm:w-36 aspect-video rounded-lg border-2 border-white object-cover bg-slate-800"></video>
+          <div id="rc-overlay" class="absolute inset-x-2 bottom-2 flex flex-wrap justify-center gap-1.5 transition-opacity duration-300">
+            <button id="rc-fullscreen" class="rc-btn rc-mini rc-dark" type="button" aria-label="${ZUJ.esc(t('fullscreen'))}">${ZUJ.esc(t('fullscreen'))}</button>
+            <button id="rc-overlay-mic" class="rc-btn rc-mini rc-off" type="button"></button>
+            <button id="rc-overlay-cam" class="rc-btn rc-mini rc-off" type="button"></button>
+            <button id="rc-overlay-hand" class="rc-btn rc-mini rc-off hidden" type="button"></button>
+            <button id="rc-audio-out" class="rc-btn rc-mini rc-dark hidden" type="button"></button>
+            <button id="rc-annotate" class="rc-btn rc-mini rc-dark hidden" type="button"></button>
+            <button id="rc-clear-annotation" class="rc-btn rc-mini rc-dark hidden" type="button"></button>
+          </div>
         </div>
         <div id="rc-controls" class="flex flex-wrap gap-2"></div>
         <div id="rc-camwrap" class="hidden">
@@ -67,7 +83,18 @@ const Room = (function () {
         .rc-off{background:#e5e7eb;color:#374151}.rc-off:hover{background:#d1d5db}
         .rc-red{background:#dc2626;color:#fff}.rc-red:hover{background:#b91c1c}
         .rc-amber{background:#f59e0b;color:#fff}
-        .rc-mini{padding:.2rem .5rem;font-size:.72rem}`;
+        .rc-dark{background:rgba(15,23,42,.88);color:#fff}.rc-dark:hover{background:rgba(30,41,59,.98)}
+        .rc-mini{padding:.2rem .5rem;font-size:.72rem}
+        #rc-player:fullscreen{width:100vw;height:100vh;aspect-ratio:auto;border-radius:0}
+        #rc-player:fullscreen #rc-main{object-fit:contain}
+        body.rc-fullscreen-open{overflow:hidden}
+        #rc-player.rc-fullscreen-fallback{position:fixed;inset:0;z-index:9999;width:100vw;height:100dvh;aspect-ratio:auto;border-radius:0}
+        #rc-player.rc-fullscreen-fallback #rc-main{object-fit:contain}
+        #rc-player.rc-fullscreen-fallback #rc-overlay{padding-bottom:env(safe-area-inset-bottom)}
+        #rc-annotation{z-index:8}
+        #rc-overlay{z-index:12}
+        #rc-wait{z-index:5}
+        #rc-quality,#rc-count,#rc-timer,#rc-label,#rc-self{z-index:10}`;
       document.head.appendChild(st);
     }
     if (!$('rc-blocker')) {
@@ -89,7 +116,28 @@ const Room = (function () {
       $('rc-peoplebar').classList.remove('hidden');
       $('rc-csv').onclick = exportLiveCSV;
     }
+    $('rc-fullscreen').onclick = toggleFullscreen;
+    $('rc-overlay-mic').onclick = toggleMic;
+    $('rc-overlay-cam').onclick = toggleCam;
+    $('rc-overlay-hand').onclick = () => {
+      handUp = !handUp;
+      if (socket) socket.emit(role === 'student' ? 'raise-hand' : 'teacher-hand', handUp);
+      refreshButtons();
+    };
+    $('rc-audio-out').onclick = switchAudioOutput;
+    $('rc-annotate').onclick = toggleAnnotation;
+    $('rc-clear-annotation').onclick = clearAnnotations;
+    $('rc-player').addEventListener('pointermove', revealOverlay);
+    $('rc-player').addEventListener('touchstart', revealOverlay, { passive: true });
+    window.addEventListener('resize', resizeAnnotationCanvas);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('keydown', onFullscreenKey);
+    $('rc-annotation').addEventListener('pointerdown', startAnnotation);
+    $('rc-annotation').addEventListener('pointermove', moveAnnotation);
+    $('rc-annotation').addEventListener('pointerup', stopAnnotation);
+    $('rc-annotation').addEventListener('pointercancel', stopAnnotation);
     setIdle();
+    requestAnimationFrame(resizeAnnotationCanvas);
   }
 
   function block(msg) {
@@ -110,6 +158,19 @@ const Room = (function () {
     $('rc-count').classList.add('hidden'); $('rc-timer').classList.add('hidden');
     $('rc-label').textContent = ''; $('rc-meta').textContent = '';
     $('rc-controls').innerHTML = '';
+    $('rc-overlay-hand').classList.remove('hidden');
+    $('rc-audio-out').classList.toggle('hidden', role !== 'student');
+    $('rc-audio-out').textContent = t('audio_output');
+    $('rc-annotate').classList.toggle('hidden', role !== 'teacher');
+    $('rc-clear-annotation').classList.toggle('hidden', role !== 'teacher');
+    $('rc-overlay-mic').disabled = $('rc-overlay-cam').disabled = $('rc-overlay-hand').disabled = !active;
+    $('rc-audio-out').disabled = !active;
+    $('rc-annotate').disabled = $('rc-clear-annotation').disabled = !active;
+    $('rc-quality-dot').className = 'w-2 h-2 rounded-full bg-gray-400';
+    $('rc-quality-text').textContent = t('quality_connecting');
+    annotationEnabled = false; annotationSegments = [];
+    drawAnnotations();
+    updateAnnotationControls();
     $('rc-camwrap').classList.add('hidden'); $('rc-cams').innerHTML = '';
     $('rc-chatlog').innerHTML = ''; $('rc-chatin').disabled = true;
     $('rc-people').innerHTML = ''; $('rc-countline').textContent = '';
@@ -119,12 +180,44 @@ const Room = (function () {
   /* ------------------------------------------------------------------ */
   /* Local media + controls                                              */
   /* ------------------------------------------------------------------ */
+  const AUDIO_CONSTRAINTS = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  };
+
   async function getMedia() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
-    const tries = [{ audio: true, video: true }, { audio: true }, { video: true }];
-    for (const c of tries) {
-      try { return await navigator.mediaDevices.getUserMedia(c); } catch (e) {}
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      ZUJ.toast(t('media_unsupported'), { info: true, ms: 6000 });
+      return null;
     }
+    let lastError = null;
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: AUDIO_CONSTRAINTS,
+        video: { facingMode: 'user' },
+      });
+    } catch (error) {
+      lastError = error;
+    }
+    // A denied or unavailable camera should not prevent a microphone-only join.
+    try {
+      const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS, video: false });
+      ZUJ.toast(t('camera_unavailable'), { info: true, ms: 5000 });
+      return audioOnly;
+    } catch (error) {
+      lastError = error;
+    }
+    // Likewise, allow video when the user has no microphone or denied its permission.
+    try {
+      const videoOnly = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user' } });
+      ZUJ.toast(t('mic_unavailable'), { info: true, ms: 5000 });
+      return videoOnly;
+    } catch (error) {
+      lastError = error;
+    }
+    console.warn('Could not acquire classroom media:', lastError && lastError.name);
+    ZUJ.toast(t('no_media'), { info: true, ms: 6000 });
     return null;
   }
   function track(kind) {
@@ -144,32 +237,108 @@ const Room = (function () {
     $('rc-controls').appendChild(b); return b;
   }
   function refreshButtons() {
-    const mic = $('rc-mic'), cam = $('rc-cam');
-    if (mic) {
+    ['rc-mic', 'rc-overlay-mic'].forEach((id) => {
+      const mic = $(id);
+      if (!mic) return;
       mic.textContent = t(micOn ? 'mic_on' : 'mic_off');
-      mic.className = 'rc-btn ' + (micOn ? 'rc-green' : 'rc-off');
-      mic.disabled = !localStream || !localStream.getAudioTracks().length;
-    }
-    if (cam) {
+      mic.className = 'rc-btn ' + (id === 'rc-overlay-mic' ? 'rc-mini ' : '') + (micOn ? 'rc-green' : 'rc-off');
+      mic.disabled = !active;
+    });
+    ['rc-cam', 'rc-overlay-cam'].forEach((id) => {
+      const cam = $(id);
+      if (!cam) return;
       cam.textContent = t(camOn ? 'cam_on' : 'cam_off');
-      cam.className = 'rc-btn ' + (camOn ? 'rc-green' : 'rc-off');
-      cam.disabled = !localStream || !localStream.getVideoTracks().length;
-    }
-    const hand = $('rc-hand');
-    if (hand) { hand.textContent = t(handUp ? 'lower_hand' : 'raise_hand'); hand.className = 'rc-btn ' + (handUp ? 'rc-amber' : 'rc-off'); }
+      cam.className = 'rc-btn ' + (id === 'rc-overlay-cam' ? 'rc-mini ' : '') + (camOn ? 'rc-green' : 'rc-off');
+      cam.disabled = !active;
+    });
+    ['rc-hand', 'rc-overlay-hand'].forEach((id) => {
+      const hand = $(id);
+      if (hand) {
+        hand.textContent = t(handUp ? 'lower_hand' : 'raise_hand');
+        hand.className = 'rc-btn ' + (id === 'rc-overlay-hand' ? 'rc-mini ' : '') + (handUp ? 'rc-amber' : 'rc-off');
+        hand.disabled = !active;
+      }
+    });
+    $('rc-audio-out').disabled = !active;
+    $('rc-annotate').disabled = $('rc-clear-annotation').disabled = !active;
     const sh = $('rc-share');
     if (sh) { sh.textContent = t(sharing ? 'stop_share' : 'share_screen'); sh.className = 'rc-btn ' + (sharing ? 'rc-red' : 'rc-off'); }
+    updateAnnotationControls();
   }
 
-  function toggleMic() {
+  async function ensureMediaTrack(kind) {
+    if (localStream && localStream.getTracks().some((x) => x.kind === kind && x.readyState === 'live')) return true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      ZUJ.toast(t('media_unsupported'), { info: true });
+      return false;
+    }
+    let acquired;
+    try {
+      acquired = await navigator.mediaDevices.getUserMedia(kind === 'audio'
+        ? { audio: AUDIO_CONSTRAINTS, video: false }
+        : { audio: false, video: { facingMode: 'user' } });
+    } catch (error) {
+      console.warn('Media permission or device error:', kind, error && error.name);
+      ZUJ.toast(t(kind === 'audio' ? 'mic_permission' : 'camera_permission'), { info: true, ms: 6000 });
+      return false;
+    }
+    if (!localStream) localStream = new MediaStream();
+    acquired.getTracks().forEach((newTrack) => {
+      localStream.addTrack(newTrack);
+      newTrack.enabled = false;
+      if (!(role === 'teacher' && sharing && newTrack.kind === 'video')) Object.values(pcs).forEach((pc) => {
+        const transceiver = pc.getTransceivers().find((tr) => tr.receiver.track && tr.receiver.track.kind === newTrack.kind);
+        if (transceiver) {
+          transceiver.direction = 'sendrecv';
+          transceiver.sender.replaceTrack(newTrack).catch((e) => console.warn('replaceTrack failed', e));
+          if (pc.remoteDescription) renegotiate(pc);
+        }
+      });
+    });
+    if (role === 'teacher') {
+      $('rc-self').srcObject = localStream;
+      $('rc-self').classList.remove('hidden');
+      if (!sharing) $('rc-main').srcObject = localStream;
+    }
+    refreshButtons();
+    return true;
+  }
+
+  async function toggleMic() {
     if (role === 'student' && muteLock && !micOn) return ZUJ.toast(t('muted_by_teacher'), { info: true, ms: 3000 });
+    if (!localStream || !localStream.getAudioTracks().some((x) => x.readyState === 'live')) {
+      if (!await ensureMediaTrack('audio')) return;
+    }
     micOn = !micOn; applyTrackStates(); refreshButtons(); sendMediaState();
   }
-  function toggleCam() { camOn = !camOn; applyTrackStates(); refreshButtons(); sendMediaState(); }
+  async function toggleCam() {
+    if (!localStream || !localStream.getVideoTracks().some((x) => x.readyState === 'live')) {
+      if (!await ensureMediaTrack('video')) return;
+    }
+    camOn = !camOn; applyTrackStates(); refreshButtons(); sendMediaState();
+  }
 
   async function toggleShare() {
     if (!sharing) {
-      try { screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true }); } catch (e) { return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        return shareResourceFallback();
+      }
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+      } catch (error) {
+        if (error && (error.name === 'NotSupportedError' || error.name === 'TypeError')) return shareResourceFallback();
+        if (error && error.name === 'NotAllowedError') ZUJ.toast(t('share_cancelled'), { info: true, ms: 3500 });
+        else {
+          console.warn('Screen sharing failed:', error && error.name);
+          ZUJ.toast(t('share_failed'), { info: true, ms: 5000 });
+        }
+        return;
+      }
+      if (!screenStream || !screenStream.getVideoTracks().length) {
+        if (screenStream) screenStream.getTracks().forEach((x) => x.stop());
+        screenStream = null;
+        return ZUJ.toast(t('share_failed'), { info: true, ms: 5000 });
+      }
       sharing = true;
       screenStream.getVideoTracks()[0].onended = () => { if (sharing) toggleShare(); };
       $('rc-main').srcObject = screenStream;
@@ -181,9 +350,234 @@ const Room = (function () {
     }
     Object.values(pcs).forEach((pc) => {
       const tr = pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === 'video');
-      if (tr) tr.sender.replaceTrack(track('video'));
+      if (tr) tr.sender.replaceTrack(track('video')).catch((e) => console.warn('Screen track swap failed', e));
     });
     refreshButtons();
+  }
+
+  function shareResourceFallback() {
+    const url = window.prompt(t('share_link_prompt'));
+    if (url === null) return;
+    let parsed;
+    try { parsed = new URL(url.trim()); } catch (e) {}
+    if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) {
+      ZUJ.toast(t('share_link_invalid'), { info: true, ms: 5000 });
+      return;
+    }
+    if (socket) socket.emit('share-resource', { url: parsed.href });
+    ZUJ.toast(t('resource_shared'), { info: true, ms: 3000 });
+  }
+
+  async function switchAudioOutput() {
+    const video = $('rc-main');
+    if (!video || typeof video.setSinkId !== 'function') {
+      ZUJ.toast(t('output_unsupported'), { info: true, ms: 5000 });
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      ZUJ.toast(t('output_unsupported'), { info: true, ms: 5000 });
+      return;
+    }
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
+      if (devices.length < 2) {
+        ZUJ.toast(t('output_single'), { info: true, ms: 4000 });
+        return;
+      }
+      const current = video.sinkId || '';
+      const currentIndex = devices.findIndex((d) => d.deviceId === current || (!current && d.deviceId === 'default'));
+      outputDeviceIndex = (currentIndex + 1) % devices.length;
+      const next = devices[outputDeviceIndex];
+      await video.setSinkId(next.deviceId);
+      const label = next.label || t(next.deviceId === 'default' ? 'speaker_default' : 'audio_output');
+      $('rc-audio-out').textContent = t('audio_output') + ': ' + label;
+    } catch (error) {
+      console.warn('Audio output selection failed:', error && error.name);
+      ZUJ.toast(t('output_failed'), { info: true, ms: 5000 });
+    }
+  }
+
+  function toggleFullscreen() {
+    const player = $('rc-player');
+    if (document.fullscreenElement === player || fullscreenFallback) {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch (e) {}
+      }
+      player.classList.remove('rc-fullscreen-fallback');
+      document.body.classList.remove('rc-fullscreen-open');
+      fullscreenFallback = false;
+      $('rc-fullscreen').textContent = t('fullscreen');
+      return;
+    }
+    if (player.requestFullscreen) {
+      let request;
+      try { request = player.requestFullscreen(); } catch (e) {}
+      Promise.resolve(request).then(() => {
+        $('rc-fullscreen').textContent = t('exit_fullscreen');
+      }).catch(() => {
+        fullscreenFallback = true;
+        player.classList.add('rc-fullscreen-fallback');
+        document.body.classList.add('rc-fullscreen-open');
+        $('rc-fullscreen').textContent = t('exit_fullscreen');
+      });
+    } else {
+      // iOS Safari does not consistently support fullscreen on arbitrary containers.
+      fullscreenFallback = true;
+      player.classList.add('rc-fullscreen-fallback');
+      document.body.classList.add('rc-fullscreen-open');
+      $('rc-fullscreen').textContent = t('exit_fullscreen');
+    }
+  }
+  function onFullscreenChange() {
+    const activeFullscreen = document.fullscreenElement === $('rc-player');
+    if (!activeFullscreen && !fullscreenFallback) $('rc-fullscreen').textContent = t('fullscreen');
+    else $('rc-fullscreen').textContent = t('exit_fullscreen');
+    resizeAnnotationCanvas();
+  }
+  function onFullscreenKey(event) {
+    if (event.key === 'Escape' && fullscreenFallback) {
+      fullscreenFallback = false;
+      $('rc-player').classList.remove('rc-fullscreen-fallback');
+      document.body.classList.remove('rc-fullscreen-open');
+      $('rc-fullscreen').textContent = t('fullscreen');
+    }
+  }
+  function revealOverlay() {
+    const overlay = $('rc-overlay');
+    if (!overlay) return;
+    overlay.classList.remove('opacity-0');
+    clearTimeout(hideOverlayTimer);
+    if (document.fullscreenElement === $('rc-player') || fullscreenFallback) {
+      hideOverlayTimer = setTimeout(() => {
+        if (!annotationEnabled && !overlay.matches(':focus-within')) overlay.classList.add('opacity-0');
+      }, 4500);
+    }
+  }
+
+  function updateAnnotationControls() {
+    const canvas = $('rc-annotation'), button = $('rc-annotate');
+    if (!canvas || !button) return;
+    button.textContent = t(annotationEnabled ? 'annotation_on' : 'annotation');
+    button.className = 'rc-btn rc-mini ' + (annotationEnabled ? 'rc-amber' : 'rc-dark') + (role === 'teacher' ? '' : ' hidden');
+    canvas.style.pointerEvents = role === 'teacher' && annotationEnabled ? 'auto' : 'none';
+    canvas.style.cursor = role === 'teacher' && annotationEnabled ? 'crosshair' : 'default';
+    $('rc-clear-annotation').classList.toggle('hidden', role !== 'teacher' || !annotationEnabled);
+    if (annotationEnabled) revealOverlay();
+  }
+  function toggleAnnotation() {
+    if (role !== 'teacher') return;
+    annotationEnabled = !annotationEnabled;
+    updateAnnotationControls();
+    refreshButtons();
+  }
+  function resizeAnnotationCanvas() {
+    const canvas = $('rc-annotation');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawAnnotations();
+  }
+  function drawAnnotations() {
+    const canvas = $('rc-annotation');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!canvas.width || !canvas.height) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    annotationSegments.forEach((segment) => {
+      ctx.beginPath();
+      ctx.moveTo(segment.x1 * rect.width, segment.y1 * rect.height);
+      ctx.lineTo(segment.x2 * rect.width, segment.y2 * rect.height);
+      ctx.strokeStyle = segment.color || '#ff2d55';
+      ctx.lineWidth = (segment.width || 0.004) * Math.min(rect.width, rect.height);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    });
+  }
+  let annotationPointer = null;
+  function canvasPoint(event) {
+    const rect = $('rc-annotation').getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+    };
+  }
+  function startAnnotation(event) {
+    if (role !== 'teacher' || !annotationEnabled || !socket) return;
+    event.preventDefault();
+    annotationPointer = { ...canvasPoint(event) };
+    $('rc-annotation').setPointerCapture(event.pointerId);
+  }
+  function moveAnnotation(event) {
+    if (annotationPointer === null || !annotationEnabled) return;
+    const point = canvasPoint(event);
+    const segment = {
+      type: 'stroke', x1: annotationPointer.x, y1: annotationPointer.y,
+      x2: point.x, y2: point.y, color: '#ff2d55', width: 0.004,
+    };
+    annotationPointer = point;
+    addAnnotationSegment(segment);
+    if (socket) socket.emit('annotation', segment);
+  }
+  function stopAnnotation(event) {
+    if (event && $('rc-annotation').hasPointerCapture(event.pointerId)) $('rc-annotation').releasePointerCapture(event.pointerId);
+    annotationPointer = null;
+  }
+  function addAnnotationSegment(segment) {
+    annotationSegments.push(segment);
+    if (annotationSegments.length > 1500) annotationSegments.splice(0, annotationSegments.length - 1500);
+    drawAnnotations();
+  }
+  function clearAnnotations() {
+    annotationSegments = [];
+    drawAnnotations();
+    if (socket && role === 'teacher') socket.emit('annotation', { type: 'clear' });
+  }
+
+  function qualityState(label, color) {
+    $('rc-quality-dot').className = 'w-2 h-2 rounded-full ' + color;
+    $('rc-quality-text').textContent = label;
+  }
+  async function updateConnectionQuality() {
+    const peers = Object.values(pcs);
+    if (!peers.length) return qualityState(t('quality_connecting'), 'bg-gray-400');
+    const values = await Promise.all(peers.map(async (pc) => {
+      try {
+        const stats = await pc.getStats();
+        let rtt = null, loss = 0;
+        stats.forEach((row) => {
+          if (row.type === 'candidate-pair' && (row.selected || (row.nominated && row.state === 'succeeded'))) {
+            if (typeof row.currentRoundTripTime === 'number') rtt = row.currentRoundTripTime * 1000;
+          }
+          if (row.type === 'remote-inbound-rtp' && typeof row.fractionLost === 'number') loss = Math.max(loss, row.fractionLost);
+        });
+        return { rtt, loss, state: pc.connectionState };
+      } catch (e) { return { rtt: null, loss: 0, state: pc.connectionState }; }
+    }));
+    const connected = values.filter((v) => v.state === 'connected' || v.state === 'completed');
+    if (!connected.length) {
+      const connecting = values.some((v) => v.state === 'new' || v.state === 'connecting');
+      return qualityState(t(connecting ? 'quality_connecting' : 'quality_poor'), connecting ? 'bg-gray-400' : 'bg-red-500');
+    }
+    const rtts = connected.map((v) => v.rtt).filter((n) => n !== null);
+    const rtt = rtts.length ? Math.max(...rtts) : null;
+    const loss = Math.max(...connected.map((v) => v.loss));
+    const ms = rtt === null ? '—' : Math.round(rtt) + ' ms';
+    if ((rtt !== null && rtt > 600) || loss > 0.1) qualityState(t('quality_poor') + ' · ' + ms, 'bg-red-500');
+    else if ((rtt !== null && rtt > 250) || loss > 0.03) qualityState(t('quality_fair') + ' · ' + ms, 'bg-amber-400');
+    else qualityState(t('quality_good') + ' · ' + ms, 'bg-green-500');
+  }
+  function startQualityMonitor() {
+    clearInterval(qualityTimer);
+    updateConnectionQuality();
+    qualityTimer = setInterval(updateConnectionQuality, 2500);
   }
 
   function buildControls() {
@@ -202,43 +596,109 @@ const Room = (function () {
   }
 
   /* ------------------------------------------------------------------ */
-  /* WebRTC (teacher is the hub; teacher always initiates)               */
+  /* WebRTC (teacher is the hub and the preferred offerer)                */
   /* ------------------------------------------------------------------ */
   function signal(to, data) { socket.emit('signal', { to, data }); }
 
-  function makePC(peerId) {
-    if (pcs[peerId]) { try { pcs[peerId].close(); } catch (e) {} }
+  function makePC(peerId, replaceExisting) {
+    if (pcs[peerId] && !replaceExisting) return pcs[peerId];
+    if (pcs[peerId]) dropPeer(peerId);
     const pc = new RTCPeerConnection(ICE);
     pcs[peerId] = pc;
+    pc.peerId = peerId;
+    pc.pendingCandidates = [];
+    pc.remoteStream = new MediaStream();
+    pc.renegotiateRequested = false;
     pc.onicecandidate = (e) => { if (e.candidate) signal(peerId, { candidate: e.candidate }); };
-    pc.ontrack = (e) => onRemoteStream(peerId, e.streams[0] || new MediaStream([e.track]));
+    pc.ontrack = (e) => {
+      if (!pc.remoteStream.getTracks().some((track) => track.id === e.track.id)) pc.remoteStream.addTrack(e.track);
+      onRemoteStream(peerId, pc.remoteStream);
+    };
+    pc.onconnectionstatechange = updateConnectionQuality;
+    pc.onsignalingstatechange = () => {
+      if (role === 'teacher' && pc.signalingState === 'stable' && pc.pendingRenegotiate) {
+        pc.pendingRenegotiate = false;
+        renegotiate(pc);
+      }
+    };
     return pc;
   }
 
   async function connectToStudent(id, name) {
-    const pc = makePC(id);
-    pc.studentName = name;
-    ['audio', 'video'].forEach((kind) => {
-      const tr = pc.addTransceiver(kind, { direction: 'sendrecv' });
-      const tk = track(kind);
-      if (tk) tr.sender.replaceTrack(tk);
-    });
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    signal(id, { sdp: pc.localDescription });
+    try {
+      const pc = makePC(id, true);
+      pc.studentName = name;
+      for (const kind of ['audio', 'video']) {
+        const tr = pc.addTransceiver(kind, { direction: 'sendrecv' });
+        const tk = track(kind);
+        if (tk) await tr.sender.replaceTrack(tk);
+      }
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      signal(id, { sdp: pc.localDescription });
+      startQualityMonitor();
+    } catch (error) {
+      console.warn('Could not connect to student:', error);
+      dropPeer(id);
+    }
   }
 
-  async function answerTeacher(from, sdp) {
+  async function answerOffer(from, sdp) {
     const pc = makePC(from);
     await pc.setRemoteDescription(sdp);
+    pc.renegotiateRequested = false;
+    await flushIceCandidates(pc);
     pc.getTransceivers().forEach((tr) => {
-      const kind = tr.receiver.track.kind;
+      const kind = tr.receiver.track && tr.receiver.track.kind;
+      if (!kind) return;
       const lt = localStream && localStream.getTracks().find((x) => x.kind === kind);
-      if (lt) { tr.direction = 'sendrecv'; tr.sender.replaceTrack(lt); }
+      tr.direction = lt ? 'sendrecv' : 'recvonly';
+      if (lt) tr.sender.replaceTrack(lt).catch((e) => console.warn('Local track attach failed', e));
     });
     const ans = await pc.createAnswer();
     await pc.setLocalDescription(ans);
     signal(from, { sdp: pc.localDescription });
+    startQualityMonitor();
+  }
+
+  async function flushIceCandidates(pc) {
+    const queued = pc.pendingCandidates.splice(0);
+    for (const candidate of queued) {
+      try { await pc.addIceCandidate(candidate); } catch (e) { console.warn('ICE candidate rejected', e); }
+    }
+  }
+
+  async function addIceCandidate(pc, candidate) {
+    if (!pc.remoteDescription) {
+      pc.pendingCandidates.push(candidate);
+      return;
+    }
+    await pc.addIceCandidate(candidate);
+  }
+
+  async function renegotiate(pc) {
+    if (!pc) return;
+    if (role === 'student') {
+      if (socket && pc.remoteDescription && !pc.renegotiateRequested) {
+        pc.renegotiateRequested = true;
+        socket.emit('renegotiate-request');
+      }
+      return;
+    }
+    if (pc.signalingState !== 'stable' || pc.makingOffer) {
+      pc.pendingRenegotiate = true;
+      return;
+    }
+    try {
+      pc.makingOffer = true;
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      signal(pc.peerId, { sdp: pc.localDescription });
+    } catch (error) {
+      console.warn('Renegotiation failed:', error);
+    } finally {
+      pc.makingOffer = false;
+    }
   }
 
   function onRemoteStream(peerId, stream) {
@@ -246,9 +706,22 @@ const Room = (function () {
       $('rc-main').srcObject = stream;
       $('rc-wait').classList.add('hidden');
       $('rc-label').textContent = t('teacher_stream');
-      $('rc-main').play().catch(() => {});
+      playMedia($('rc-main'));
       return;
     }
+    let audio = document.getElementById('audio-' + peerId);
+    if (!audio) {
+      audio = document.createElement('audio');
+      audio.id = 'audio-' + peerId;
+      audio.autoplay = true;
+      audio.playsInline = true;
+      audio.className = 'rc-peer-audio absolute w-px h-px overflow-hidden opacity-0 pointer-events-none';
+      $('card-stream').appendChild(audio);
+    }
+    audio.srcObject = new MediaStream(stream.getAudioTracks());
+    if (stream.getAudioTracks().length) playMedia(audio);
+
+    if (!stream.getVideoTracks().length) return;
     let tile = document.getElementById('tile-' + peerId);
     if (!tile) {
       tile = document.createElement('div');
@@ -261,9 +734,25 @@ const Room = (function () {
       tile.style.display = 'none';
       $('rc-cams').appendChild(tile);
     }
-    const v = tile.querySelector('video'); v.srcObject = stream; v.play().catch(() => {});
+    const v = tile.querySelector('video');
+    v.srcObject = new MediaStream(stream.getVideoTracks());
+    playMedia(v);
     $('rc-camwrap').classList.remove('hidden');
     applyTileVisibility();
+  }
+  function playMedia(element) {
+    if (!element || !element.play) return;
+    element.play().catch(() => {
+      let enable = $('rc-enable-audio');
+      if (!enable) {
+        enable = btn('rc-enable-audio', 'rc-amber', async () => {
+          const media = [$('rc-main'), ...document.querySelectorAll('.rc-peer-audio')];
+          await Promise.all(media.filter(Boolean).map((el) => el.play().catch(() => {})));
+          enable.remove();
+        });
+      }
+      enable.textContent = t('enable_audio');
+    });
   }
   function applyTileVisibility() {
     if (!lastRoster) return;
@@ -275,6 +764,8 @@ const Room = (function () {
   function dropPeer(id) {
     if (pcs[id]) { try { pcs[id].close(); } catch (e) {} delete pcs[id]; }
     const tile = document.getElementById('tile-' + id); if (tile) tile.remove();
+    const audio = document.getElementById('audio-' + id); if (audio) { audio.srcObject = null; audio.remove(); }
+    updateConnectionQuality();
   }
 
   /* ------------------------------------------------------------------ */
@@ -440,24 +931,56 @@ const Room = (function () {
     socket.on('signal', async ({ from, data }) => {
       try {
         if (data.sdp) {
-          if (data.sdp.type === 'offer' && role === 'student') { teacherId = from; await answerTeacher(from, data.sdp); }
-          else if (data.sdp.type === 'answer' && pcs[from]) await pcs[from].setRemoteDescription(data.sdp);
-        } else if (data.candidate && pcs[from]) await pcs[from].addIceCandidate(data.candidate);
+          if (data.sdp.type === 'offer') {
+            if (role === 'student') teacherId = from;
+            await answerOffer(from, data.sdp);
+          } else if (data.sdp.type === 'answer' && pcs[from]) {
+            await pcs[from].setRemoteDescription(data.sdp);
+            await flushIceCandidates(pcs[from]);
+            startQualityMonitor();
+          }
+        } else if (data.candidate) {
+          const pc = pcs[from] || makePC(from);
+          await addIceCandidate(pc, data.candidate);
+        }
       } catch (e) { console.warn('signal error', e); }
     });
 
     socket.on('participants', renderParticipants);
     socket.on('roster', renderRoster);
     socket.on('student-joined', ({ id, name }) => { if (role === 'teacher') connectToStudent(id, name); });
+    socket.on('renegotiate-student', ({ id }) => { if (role === 'teacher' && pcs[id]) renegotiate(pcs[id]); });
     socket.on('student-left', ({ id }) => dropPeer(id));
     socket.on('chat', addChat);
     socket.on('system-msg', (m) => addChat({ system: true, text: t('sys_' + m.key, { name: m.name }) }));
+    socket.on('shared-resource', ({ url }) => {
+      try {
+        const parsed = new URL(url);
+        if (!['http:', 'https:'].includes(parsed.protocol)) return;
+        ZUJ.toast(t('resource_shared'), {
+          ms: 15000,
+          actions: [{ label: t('open_resource'), fn: () => window.open(parsed.href, '_blank', 'noopener,noreferrer') }],
+        });
+      } catch (e) {}
+    });
+    socket.on('annotation', (segment) => {
+      if (role !== 'student' || !segment) return;
+      if (segment.type === 'clear') {
+        annotationSegments = [];
+        drawAnnotations();
+      } else if (segment.type === 'stroke') {
+        addAnnotationSegment(segment);
+      }
+    });
 
     socket.on('hand-raised', ({ id, name }) => {
       beep();
       ZUJ.toast(t('hand_popup', { name }), { ms: 15000, actions: [{ label: t('done'), fn: () => socket.emit('lower-hand', id) }] });
     });
     socket.on('hand-lowered', () => { handUp = false; refreshButtons(); });
+    socket.on('teacher-hand', ({ up }) => {
+      if (role === 'student') ZUJ.toast(t(up ? 'teacher_raised_hand' : 'teacher_lowered_hand'), { info: true, ms: 2500 });
+    });
 
     socket.on('lock-state', ({ locked, forceOff }) => {
       muteLock = !!locked;
@@ -486,10 +1009,19 @@ const Room = (function () {
   /* ------------------------------------------------------------------ */
   function cleanup() {
     active = false;
+    clearInterval(qualityTimer); qualityTimer = null;
+    clearTimeout(hideOverlayTimer); hideOverlayTimer = null;
     Object.keys(pcs).forEach(dropPeer);
     [localStream, screenStream].forEach((s) => s && s.getTracks().forEach((x) => x.stop()));
     localStream = null; screenStream = null;
     micOn = camOn = muteLock = handUp = sharing = false;
+    annotationEnabled = false; annotationPointer = null; annotationSegments = [];
+    fullscreenFallback = false;
+    $('rc-player').classList.remove('rc-fullscreen-fallback');
+    document.body.classList.remove('rc-fullscreen-open');
+    if (document.fullscreenElement === $('rc-player') && document.exitFullscreen) {
+      try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch (e) {}
+    }
     teacherId = null; info = null;
     if (socket) { socket.removeAllListeners(); socket.disconnect(); socket = null; }
     $('rc-main').muted = false;
@@ -502,7 +1034,6 @@ const Room = (function () {
     setWait(t('stream_connecting'));
     localStream = await getMedia();
     applyTrackStates();
-    if (!localStream) ZUJ.toast(t('no_media'), { info: true });
     return new Promise((resolve) => {
       socket = io();
       bindSocket(code, resolve);

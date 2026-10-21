@@ -349,6 +349,7 @@ function endSession(room, reason) {
 
 io.on('connection', (socket) => {
   let ctx = null; // { room, user }
+  let lastAnnotationAt = 0;
 
   socket.on('join', (payload, ack) => {
     ack = typeof ack === 'function' ? ack : () => {};
@@ -415,7 +416,21 @@ io.on('connection', (socket) => {
 
   socket.on('signal', (msg) => {
     if (!ctx || ctx.room.ended || !msg || typeof msg.to !== 'string') return;
+    const target = io.sockets.sockets.get(msg.to);
+    if (!target || !target.rooms.has(ctx.room.code) || !msg.data || typeof msg.data !== 'object') return;
+    const isAllowedPeer = ctx.user.role === 'teacher'
+      ? [...ctx.room.students.values()].some((s) => s.socketId === target.id)
+      : target.id === ctx.room.teacherSocket;
+    if (!isAllowedPeer) return;
+    if (msg.data.sdp && (!['offer', 'answer'].includes(msg.data.sdp.type) ||
+        typeof msg.data.sdp.sdp !== 'string' || msg.data.sdp.sdp.length > 250000)) return;
+    if (msg.data.candidate && JSON.stringify(msg.data.candidate).length > 4000) return;
     io.to(msg.to).emit('signal', { from: socket.id, data: msg.data });
+  });
+
+  socket.on('renegotiate-request', () => {
+    if (!ctx || ctx.room.ended || ctx.user.role !== 'student' || !ctx.room.teacherSocket) return;
+    io.to(ctx.room.teacherSocket).emit('renegotiate-student', { id: socket.id });
   });
 
   socket.on('chat', (text) => {
@@ -442,6 +457,11 @@ io.on('connection', (socket) => {
     pushAll(ctx.room);
   });
 
+  socket.on('teacher-hand', (up) => {
+    if (!ctx || ctx.room.ended || ctx.user.role !== 'teacher' || ctx.room.teacherSocket !== socket.id) return;
+    io.to(ctx.room.code).emit('teacher-hand', { up: !!up });
+  });
+
   socket.on('media-state', (st) => {
     if (!ctx || ctx.room.ended || ctx.user.role !== 'student') return;
     const s = ctx.room.students.get(ctx.user.email);
@@ -458,6 +478,36 @@ io.on('connection', (socket) => {
     ctx.room.teacherSocket === socket.id && rooms.get(ctx.room.code) === ctx.room;
 
   const studentBySocket = (id) => [...ctx.room.students.values()].find((s) => s.socketId === id);
+
+  socket.on('share-resource', (payload) => {
+    if (!isTeacher() || !payload || typeof payload.url !== 'string' || payload.url.length > 2048) return;
+    let url;
+    try { url = new URL(payload.url); } catch (e) { return; }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return;
+    socket.to(ctx.room.code).emit('shared-resource', { url: url.href });
+  });
+
+  socket.on('annotation', (segment) => {
+    if (!isTeacher() || !segment || typeof segment !== 'object') return;
+    const now = Date.now();
+    if (now - lastAnnotationAt < 8) return;
+    lastAnnotationAt = now;
+    if (segment.type === 'clear') {
+      socket.to(ctx.room.code).emit('annotation', { type: 'clear' });
+      return;
+    }
+    if (segment.type !== 'stroke') return;
+    const values = [segment.x1, segment.y1, segment.x2, segment.y2, segment.width];
+    if (!values.every((v) => typeof v === 'number' && Number.isFinite(v)) ||
+        values.slice(0, 4).some((v) => v < 0 || v > 1)) return;
+    const color = typeof segment.color === 'string' && /^#[0-9a-f]{6}$/i.test(segment.color)
+      ? segment.color : '#ff2d55';
+    socket.to(ctx.room.code).emit('annotation', {
+      type: 'stroke',
+      x1: segment.x1, y1: segment.y1, x2: segment.x2, y2: segment.y2,
+      color, width: Math.min(0.02, Math.max(0.001, segment.width)),
+    });
+  });
 
   socket.on('mute-all', () => {
     if (!isTeacher()) return;

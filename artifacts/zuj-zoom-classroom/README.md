@@ -25,3 +25,10 @@ Live room state (who is online right now) is in memory only.
 ## MVP notes
 Login is domain matching only (@std-zuj.edu.jo for students), no SSO/verification.
 Video is peer-to-peer with the teacher as hub: fine for ~10-25 students per lecture.
+
+## Live media
+- Microphone and camera access are requested when joining; the microphone uses browser echo cancellation, noise suppression, and automatic gain control.
+- Screen sharing requires browser support for `getDisplayMedia`. Unsupported mobile browsers can share a public document/page link instead.
+- Audio output switching depends on `HTMLMediaElement.setSinkId`; many mobile browsers do not expose earpiece routing.
+- WebRTC currently uses STUN only, without a TURN relay. Restrictive networks may prevent peer-to-peer media connections.
+- The whiteboard annotations are live overlays and are not saved with lecture history.
