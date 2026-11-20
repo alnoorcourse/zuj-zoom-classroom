@@ -61,10 +61,16 @@
       <div id="histList"></div>
       <div id="histDetail" class="hidden"></div>
     </div>
+    <div id="viewArchive" class="hidden">
+      <section class="bg-white p-4 sm:p-5">
+        <div id="teacherArchivePanel"></div>
+      </section>
+    </div>
   </main></div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/room-client.js"></script>
+<script src="/archive-client.js"></script>
 <script>
 (function () {
   const user = ZUJ.requireRole('teacher');
@@ -80,18 +86,24 @@
     onAttendance: () => { showHome('attendance'); setTimeout(() => $('card-people').scrollIntoView({behavior:'smooth',block:'start'}),80); },
     onSchedule: () => { showHome('schedule'); setTimeout(() => $('card-codes').scrollIntoView({behavior:'smooth',block:'start'}),80); },
     onHistory: showHistory,
+    onArchive: showArchive,
   });
+  const archive = ArchiveUI.mount({ role: 'teacher', container: $('teacherArchivePanel') });
   $('teacherGreeting').textContent=t('greeting_teacher',{name:user.name});
 
   /* ------------------------- views ------------------------- */
   function showHome(activeTab) {
-    $('viewHome').classList.remove('hidden'); $('viewHistory').classList.add('hidden');
+    $('viewHome').classList.remove('hidden'); $('viewHistory').classList.add('hidden'); $('viewArchive').classList.add('hidden');
     nav.setActive(activeTab || 'home'); loadCodes(); if(!activeTab)window.scrollTo({top:0,behavior:'smooth'});
   }
   function showHistory(openId) {
-    $('viewHome').classList.add('hidden'); $('viewHistory').classList.remove('hidden');
+    $('viewHome').classList.add('hidden'); $('viewHistory').classList.remove('hidden'); $('viewArchive').classList.add('hidden');
     nav.setActive('history');
     if (typeof openId === 'string') openDetail(openId); else loadHistory();
+  }
+  function showArchive() {
+    $('viewHome').classList.add('hidden'); $('viewHistory').classList.add('hidden'); $('viewArchive').classList.remove('hidden');
+    nav.setActive('archive'); archive.refresh();
   }
 
   /* ------------------------- Card 5: codes ------------------------- */
@@ -206,6 +218,7 @@
   Room.mount($('roomGrid'), 'teacher', {
     onSaved: (id, summary) => {
       loadCodes();
+      archive.refresh();
       if (id) ZUJ.toast(t('lecture_saved_toast'), { info: true, ms: 12000, actions: [{ label: t('view_report'), fn: () => showHistory(id) }] });
     },
     onLeave: () => loadCodes(),

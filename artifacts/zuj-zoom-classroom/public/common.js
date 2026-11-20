@@ -38,6 +38,7 @@ const ZUJ = {
 
       nav_home: 'الرئيسية', nav_history: 'سجل المحاضرات', nav_profile: 'الملف الشخصي', nav_lang: 'English',
       nav_overview: 'ملخص', nav_attendance: 'حضور', nav_schedule: 'جدول المحاضرات', nav_courses: 'إدارة المواد',
+      nav_archive: 'أرشيف المحاضرات',
       welcome_student: 'مرحباً بعودتك', welcome_teacher: 'مساحة التدريس', dashboard_intro: 'كل ما تحتاجه لمتابعة التعلم في مكان واحد.',
       live_rooms_title: 'محاضرات مفتوحة الآن', live_rooms_empty: 'لا توجد محاضرات مباشرة حالياً. ستظهر هنا عند بدء بث من أحد المدرسين.',
       refresh: 'تحديث', attendance_title: 'سجل حضوري', attendance_empty: 'لا توجد سجلات حضور مرتبطة بحسابك بعد.',
@@ -96,6 +97,27 @@ const ZUJ = {
       width_fine: 'رفيع', width_medium: 'متوسط', width_bold: 'عريض',
       quality_connecting: 'جودة الاتصال: جارٍ القياس',
       quality_good: 'اتصال جيد', quality_fair: 'اتصال متوسط', quality_poor: 'اتصال ضعيف',
+      archive_title: 'أرشيف المحاضرات', archive_intro: 'تسجيلات المقررات التي تدرّسها أو حضرتها.',
+      archive_verify: 'التحقق من هوية الأرشيف', archive_verify_hint: 'تحقق من بريدك الجامعي قبل فتح التسجيلات.',
+      archive_identity_mismatch: 'استخدم البريد نفسه الذي سجلت به في القاعة.',
+      archive_loading: 'جارٍ تحميل التسجيلات...', archive_empty: 'لا توجد تسجيلات منشورة لهذا الحساب بعد.',
+      archive_load_failed: 'تعذر تحميل الأرشيف. حاول التحديث.', archive_refresh: 'تحديث الأرشيف',
+      archive_play: 'تشغيل التسجيل', archive_download: 'تنزيل التسجيل', archive_chapters: 'فصول المحاضرة',
+      archive_retry_file: 'اختر التسجيل لإعادة الرفع', archive_failed_upload: 'تعذر رفع التسجيل. أعد المحاولة أو اختر الملف المحفوظ.',
+      archive_uploading_incomplete: 'الرفع غير مكتمل. أعد اختيار الملف المحلي للمتابعة.',
+      record_start: '⏺ تسجيل المحاضرة', record_stop: '⏹ إيقاف التسجيل',
+      record_verify_first: 'تحقق من هوية الأرشيف أولاً، ثم ابدأ التسجيل.',
+      record_add_chapter: '＋ فصل', record_chapter_prompt: 'اكتب عنوان هذا الفصل:',
+      record_status_idle: 'التسجيل متوقف', record_status_starting: 'جارٍ بدء التسجيل...',
+      record_status_live: 'جاري التسجيل', record_status_stopped: 'تم إيقاف التسجيل؛ سينشر بعد إنهاء المحاضرة.',
+      record_status_uploading: 'جارٍ رفع التسجيل إلى الأرشيف...',
+      record_status_retry: 'تعذر النشر. بقي التسجيل في هذه الصفحة لإعادة المحاولة.',
+      record_status_published: 'تم نشر التسجيل في أرشيف المقرر.',
+      record_status_unsupported: 'التسجيل غير مدعوم في هذا المتصفح؛ تستمر القاعة بشكل طبيعي.',
+      record_status_too_large: 'حجم التسجيل أكبر من الحد المسموح. أوقف التسجيل وحاول بجودة أو مدة أقل.',
+      record_retry_upload: 'إعادة محاولة الرفع', recording_notice: 'يتم تسجيل هذه المحاضرة ونشرها في أرشيف المقرر.',
+      recording_chapter_started: 'بداية المحاضرة', recording_share_started: 'بدء مشاركة الشاشة',
+      recording_share_stopped: 'إيقاف مشاركة الشاشة', record_auth_opened: 'أكمل التحقق من الهوية في النافذة الجديدة ثم أعد المحاولة.',
       teacher_raised_hand: 'رفع المعلم يده', teacher_lowered_hand: 'أنزل المعلم يده',
       mute_all: '🔇 كتم الجميع', unmute_all: '🔊 إلغاء كتم الجميع',
       end_stream: '⏹ إنهاء البث',
@@ -207,6 +229,7 @@ const ZUJ = {
 
       nav_home: 'Home', nav_history: 'History', nav_profile: 'Profile', nav_lang: 'العربية',
       nav_overview: 'Overview', nav_attendance: 'Attendance', nav_schedule: 'Schedule', nav_courses: 'Course codes',
+      nav_archive: 'Lecture archive',
       welcome_student: 'Welcome back', welcome_teacher: 'Teaching workspace', dashboard_intro: 'Everything you need to keep learning moving.',
       live_rooms_title: 'Open lectures now', live_rooms_empty: 'No live lectures right now. Rooms appear here when a teacher starts broadcasting.',
       refresh: 'Refresh', attendance_title: 'My attendance', attendance_empty: 'No attendance records are linked to your account yet.',
@@ -265,6 +288,27 @@ const ZUJ = {
       width_fine: 'Fine', width_medium: 'Medium', width_bold: 'Bold',
       quality_connecting: 'Connection: measuring',
       quality_good: 'Good connection', quality_fair: 'Fair connection', quality_poor: 'Poor connection',
+      archive_title: 'Lecture archive', archive_intro: 'Recordings for courses you teach or have attended.',
+      archive_verify: 'Verify archive identity', archive_verify_hint: 'Verify your university email before opening recordings.',
+      archive_identity_mismatch: 'Use the same email address as your classroom account.',
+      archive_loading: 'Loading recordings...', archive_empty: 'No published recordings are available for this account yet.',
+      archive_load_failed: 'Could not load the archive. Try refreshing.', archive_refresh: 'Refresh archive',
+      archive_play: 'Play recording', archive_download: 'Download recording', archive_chapters: 'Lecture chapters',
+      archive_retry_file: 'Choose recording to retry upload', archive_failed_upload: 'Upload failed. Retry or select the saved file.',
+      archive_uploading_incomplete: 'Upload is incomplete. Select the local file to resume.',
+      record_start: '⏺ Record lecture', record_stop: '⏹ Stop recording',
+      record_verify_first: 'Verify your archive identity before recording.',
+      record_add_chapter: '＋ Chapter', record_chapter_prompt: 'Enter a title for this chapter:',
+      record_status_idle: 'Recording is off', record_status_starting: 'Starting recording...',
+      record_status_live: 'Recording live', record_status_stopped: 'Recording stopped; it will publish when the lecture ends.',
+      record_status_uploading: 'Uploading recording to the archive...',
+      record_status_retry: 'Could not publish. The recording is kept in this page for retry.',
+      record_status_published: 'Recording published to the course archive.',
+      record_status_unsupported: 'Recording is not supported in this browser; the classroom is still available.',
+      record_status_too_large: 'Recording is over the size limit. Stop and try a shorter or lower-quality recording.',
+      record_retry_upload: 'Retry upload', recording_notice: 'This lecture is being recorded and will be published to its course archive.',
+      recording_chapter_started: 'Lecture started', recording_share_started: 'Screen sharing started',
+      recording_share_stopped: 'Screen sharing stopped', record_auth_opened: 'Complete identity verification in the new window, then try again.',
       teacher_raised_hand: 'The instructor raised a hand', teacher_lowered_hand: 'The instructor lowered their hand',
       mute_all: '🔇 Mute all', unmute_all: '🔊 Unmute all',
       end_stream: '⏹ End stream',
@@ -495,13 +539,14 @@ const ZUJ = {
     let user = this.user();
     const isTeacher = user.role === 'teacher';
     const items = isTeacher
-      ? [['home','nav_overview','home'],['attendance','nav_attendance','attendance'],['schedule','nav_schedule','schedule'],['history','nav_history','history']]
-      : [['home','nav_overview','home'],['attendance','nav_attendance','attendance'],['schedule','nav_schedule','schedule'],['history','nav_history','history']];
+      ? [['home','nav_overview','home'],['attendance','nav_attendance','attendance'],['schedule','nav_schedule','schedule'],['history','nav_history','history'],['archive','nav_archive','archive']]
+      : [['home','nav_overview','home'],['attendance','nav_attendance','attendance'],['schedule','nav_schedule','schedule'],['history','nav_history','history'],['archive','nav_archive','archive']];
     const iconPaths = {
       home:'<path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/>',
       attendance:'<path d="M8 4h8"/><path d="M7 3h10v4H7z"/><path d="M6 5H4v16h16V5h-2"/><path d="m8 13 2 2 5-5"/>',
       schedule:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
       history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+      archive:'<path d="M3 5h18v4H3z"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>',
     };
     const desktop = document.createElement('aside');
     desktop.className = 'zuj-sidebar';

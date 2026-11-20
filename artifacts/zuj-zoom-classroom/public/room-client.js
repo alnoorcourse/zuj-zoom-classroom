@@ -14,6 +14,11 @@ const Room = (function () {
   let qualityTimer = null, fullscreenFallback = false, annotationEnabled = false, annotationErasing = false;
   let annotationColor = '#f04438', annotationWidth = 0.005;
   let hideOverlayTimer = null, outputDeviceIndex = 0, annotationSegments = [];
+  let mediaRecorder = null, recordStream = null, recordCanvas = null, recordContext = null;
+  let recordAudioContext = null, recordAudioDestination = null, recordAudioSources = new Map();
+  let recordDrawFrame = 0, recordTimer = null, recordStartedAt = 0, recordEndedAt = 0, recordDurationMs = 0;
+  let recordChunks = [], recordBlob = null, recordMimeType = '', recordChapters = [];
+  let recordState = 'idle', recordId = null, recordUploadBusy = false;
   const cb = {};
 
   /* ------------------------------------------------------------------ */
@@ -37,6 +42,7 @@ const Room = (function () {
           <div id="rc-timer" class="hidden absolute top-2 start-2 bg-black/65 text-white text-xs rounded-full px-3 py-1"></div>
           <div id="rc-label" class="absolute bottom-2 end-2 bg-black/55 text-white text-xs rounded px-2 py-1"></div>
           <div class="absolute top-2 start-1/2 -translate-x-1/2 bg-black/45 text-white/60 text-[10px] tracking-widest px-2 py-1 rounded pointer-events-none">ZUJ ZOOM</div>
+          <div id="rc-record-indicator" class="hidden absolute top-10 end-2 bg-red-600/90 text-white text-[11px] font-bold rounded-full px-2.5 py-1 shadow-lg" aria-live="polite">● REC <span id="rc-record-clock">00:00</span></div>
           <div id="rc-quality" class="absolute top-2 start-2 bg-black/65 text-white text-[11px] rounded-full px-2 py-1 flex items-center gap-1" aria-live="polite">
             <span id="rc-quality-dot" class="w-2 h-2 rounded-full bg-gray-400"></span><span id="rc-quality-text">${ZUJ.esc(t('quality_connecting'))}</span>
           </div>
@@ -59,6 +65,13 @@ const Room = (function () {
           </div>
         </div>
         <div id="rc-controls" class="flex flex-wrap gap-2"></div>
+        <div id="rc-record-panel" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-3" role="status" aria-live="polite">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="rc-record-status-text" class="text-sm font-semibold text-amber-900"></span>
+            <button id="rc-record-retry" class="hidden rc-btn rc-mini rc-green" type="button"></button>
+          </div>
+          <progress id="rc-record-progress" class="hidden mt-2 h-2 w-full accent-green-700" max="100" value="0"></progress>
+        </div>
         <div id="rc-camwrap" class="hidden">
           <h3 class="text-sm font-bold text-green-700 mb-1">${ZUJ.esc(t('student_cams'))}</h3>
           <div id="rc-cams" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
@@ -147,6 +160,7 @@ const Room = (function () {
     $('rc-annotation').addEventListener('pointermove', moveAnnotation);
     $('rc-annotation').addEventListener('pointerup', stopAnnotation);
     $('rc-annotation').addEventListener('pointercancel', stopAnnotation);
+    $('rc-record-retry').onclick = retryPendingRecording;
     setIdle();
     requestAnimationFrame(resizeAnnotationCanvas);
   }
@@ -177,6 +191,7 @@ const Room = (function () {
     $('rc-audio-out').disabled = !active;
     $('rc-annotate').disabled = $('rc-clear-annotation').disabled = !active;
     $('rc-eraser').disabled = $('rc-annotation-color').disabled = $('rc-annotation-width').disabled = !active;
+    updateRecordingButtons();
     $('rc-quality-dot').className = 'w-2 h-2 rounded-full bg-gray-400';
     $('rc-quality-text').textContent = t('quality_connecting');
     annotationEnabled = false; annotationErasing = false; annotationSegments = [];
@@ -307,6 +322,7 @@ const Room = (function () {
         }
       });
     });
+    if (recordAudioContext) addRecordingAudioStream(acquired);
     if (role === 'teacher') {
       $('rc-self').srcObject = localStream;
       $('rc-self').classList.remove('hidden');
@@ -336,15 +352,31 @@ const Room = (function () {
         return shareResourceFallback();
       }
       try {
-        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false });
+        screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: { ideal: 15, max: 30 } },
+          audio: true,
+        });
       } catch (error) {
-        if (error && (error.name === 'NotSupportedError' || error.name === 'TypeError')) return shareResourceFallback();
         if (error && error.name === 'NotAllowedError') ZUJ.toast(t('share_cancelled'), { info: true, ms: 3500 });
+        else if (error && (error.name === 'NotSupportedError' || error.name === 'TypeError')) {
+          try {
+            screenStream = await navigator.mediaDevices.getDisplayMedia({
+              video: { frameRate: { ideal: 15, max: 30 } },
+              audio: false,
+            });
+          } catch (fallbackError) {
+            if (fallbackError && fallbackError.name === 'NotAllowedError') {
+              ZUJ.toast(t('share_cancelled'), { info: true, ms: 3500 });
+            } else {
+              return shareResourceFallback();
+            }
+          }
+        }
         else {
           console.warn('Screen sharing failed:', error && error.name);
           ZUJ.toast(t('share_failed'), { info: true, ms: 5000 });
         }
-        return;
+        if (!screenStream) return;
       }
       if (!screenStream || !screenStream.getVideoTracks().length) {
         if (screenStream) screenStream.getTracks().forEach((x) => x.stop());
@@ -354,11 +386,14 @@ const Room = (function () {
       sharing = true;
       screenStream.getVideoTracks()[0].onended = () => { if (sharing) toggleShare(); };
       $('rc-main').srcObject = screenStream;
+      if (recordAudioContext) addRecordingAudioStream(screenStream);
+      addRecordingChapter(t('recording_share_started'));
     } else {
       sharing = false;
       if (screenStream) screenStream.getTracks().forEach((x) => x.stop());
       screenStream = null;
       $('rc-main').srcObject = localStream;
+      addRecordingChapter(t('recording_share_stopped'));
     }
     Object.values(pcs).forEach((pc) => {
       const tr = pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === 'video');
@@ -612,14 +647,18 @@ const Room = (function () {
     btn('rc-mic', 'rc-off', toggleMic);
     btn('rc-cam', 'rc-off', toggleCam);
     if (role === 'teacher') {
+      btn('rc-record-auth', 'rc-off', openRecordingIdentity).textContent = t('archive_verify');
+      btn('rc-record', 'rc-red', toggleRecording).textContent = t('record_start');
+      btn('rc-chapter', 'rc-off', addManualChapter).textContent = t('record_add_chapter');
       btn('rc-share', 'rc-off', toggleShare);
       btn('rc-muteall', 'rc-red', () => { socket.emit('mute-all'); ZUJ.toast(t('toast_muted_all'), { info: true, ms: 2500 }); }).textContent = t('mute_all');
       btn('rc-unmuteall', 'rc-green', () => { socket.emit('unmute-all'); ZUJ.toast(t('toast_unmuted_all'), { info: true, ms: 2500 }); }).textContent = t('unmute_all');
-      btn('rc-end', 'rc-red', () => { if (confirm(t('end_confirm'))) socket.emit('end-lecture'); }).textContent = t('end_stream');
+      btn('rc-end', 'rc-red', endLecture).textContent = t('end_stream');
     } else {
       btn('rc-hand', 'rc-off', () => { handUp = !handUp; socket.emit('raise-hand', handUp); refreshButtons(); });
     }
     refreshButtons();
+    updateRecordingIdentityButton();
   }
 
   /* ------------------------------------------------------------------ */

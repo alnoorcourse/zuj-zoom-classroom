@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZUJ Zoom — Archive verification</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#17352a;background:#f8fafc}
+    body{min-height:100vh;margin:0;display:grid;place-items:center;padding:1rem}
+    main{width:min(100%,30rem);padding:2rem;border:1px solid #dce7df;border-radius:1.25rem;background:white;box-shadow:0 18px 50px #17352a12;text-align:center}
+    h1{font-size:1.3rem;margin:0 0 .75rem;color:#15803d}
+    p{color:#64766d;line-height:1.7}
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="title">ZUJ Zoom</h1>
+    <p id="message" role="status"></p>
+  </main>
+  <script>
+    const failed = new URLSearchParams(location.search).has('archiveAuthError');
+    document.documentElement.lang = localStorage.getItem('zuj_lang') === 'en' ? 'en' : 'ar';
+    document.documentElement.dir = document.documentElement.lang === 'ar' ? 'rtl' : 'ltr';
+    document.getElementById('title').textContent = failed
+      ? (document.documentElement.lang === 'ar' ? 'تعذر التحقق من الهوية' : 'Identity verification failed')
+      : (document.documentElement.lang === 'ar' ? 'تم التحقق من الهوية' : 'Identity verified');
+    document.getElementById('message').textContent = failed
+      ? (document.documentElement.lang === 'ar' ? 'أغلق هذه النافذة وحاول مرة أخرى.' : 'Close this window and try again.')
+      : (document.documentElement.lang === 'ar' ? 'يمكنك العودة إلى قاعة ZUJ Zoom.' : 'You can return to your ZUJ Zoom classroom.');
+    if (!failed) window.setTimeout(() => window.close(), 700);
+  </script>
+</body>
+</html>

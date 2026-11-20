@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
+const { mountArchiveRoutes } = require('./archive-service.cjs');
 
 const app = express();
 const server = http.createServer(app);
@@ -83,6 +84,12 @@ function auth(role) {
     next();
   };
 }
+
+mountArchiveRoutes(app, {
+  auth,
+  userFromToken,
+  getHistory: () => db.history,
+});
 
 /* ---------- avatars ---------- */
 const avatarHash = (email) => crypto.createHash('sha1').update(email).digest('hex').slice(0, 16);
