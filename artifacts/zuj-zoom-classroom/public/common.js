@@ -13,7 +13,7 @@ const ZUJ = {
       email_label: 'البريد الإلكتروني:',
       email_hint_student: 'يشترط البريد الجامعي (@std-zuj.edu.jo)',
       email_hint_teacher: 'بريد المحاضر الرسمي',
-      enter_now: 'دخول فوري 🚀',
+      enter_now: 'دخول فوري',
       other_login_teacher: 'الدخول كمعلم', other_login_student: 'الدخول كطالب',
 
       err_name_required: 'الرجاء إدخال الاسم الكامل',
@@ -182,7 +182,7 @@ const ZUJ = {
       email_label: 'Email:',
       email_hint_student: 'University email required (@std-zuj.edu.jo)',
       email_hint_teacher: 'Official instructor email',
-      enter_now: 'Enter now 🚀',
+      enter_now: 'Enter now',
       other_login_teacher: 'Log in as a teacher', other_login_student: 'Log in as a student',
 
       err_name_required: 'Please enter your full name',
@@ -485,7 +485,7 @@ const ZUJ = {
   },
 
   langBtnHTML(extra) {
-    return `<button onclick="ZUJ.toggleLang()" class="${extra || ''} bg-white/90 text-green-700 font-bold text-sm px-3 py-1 rounded-lg border border-green-700 hover:bg-green-50">🌐 ${this.esc(this.t('nav_lang'))}</button>`;
+    return `<button onclick="ZUJ.toggleLang()" class="${extra || ''} bg-white/90 text-green-700 font-bold text-sm px-3 py-1 rounded-lg border border-green-700 hover:bg-green-50"><svg class="inline-block align-middle me-1" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>${this.esc(this.t('nav_lang'))}</button>`;
   },
 
   /* ---------- bottom navigation + profile sheet ---------- */
