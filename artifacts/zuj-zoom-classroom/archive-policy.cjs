@@ -68,4 +68,63 @@ function validateRecordingMetadata(body, maxBytes) {
   };
 }
 
-module.exports = { canReadArchive, normalizeEmail, validateChapters, validateRecordingMetadata };
+const COURSE_FILE_TYPES = {
+  '.pdf': ['application/pdf'],
+  '.ppt': ['application/vnd.ms-powerpoint'],
+  '.pptx': ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  '.doc': ['application/msword'],
+  '.docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  '.txt': ['text/plain'],
+  '.rtf': ['application/rtf', 'text/rtf'],
+  '.csv': ['text/csv'],
+};
+
+function validateCourseFileMetadata(body, maxBytes) {
+  const code = String(body && body.code || '').trim().toLowerCase();
+  const rawName = String(body && body.fileName || '').split(/[\\/]/).pop();
+  const fileName = rawName
+    .replace(/[\u0000-\u001f\u007f"<>|:*?]/g, '_')
+    .trim()
+    .slice(0, 180);
+  const contentType = String(body && body.contentType || '').trim().toLowerCase().split(';')[0];
+  const fileSizeBytes = Number(body && body.fileSizeBytes);
+  const extension = fileName.slice(fileName.lastIndexOf('.')).toLowerCase();
+  const supportedTypes = COURSE_FILE_TYPES[extension];
+  if (
+    !/^[a-z0-9_-]{3,20}$/.test(code) ||
+    !fileName ||
+    !supportedTypes ||
+    !supportedTypes.includes(contentType) ||
+    !Number.isSafeInteger(fileSizeBytes) ||
+    fileSizeBytes < 1 ||
+    fileSizeBytes > maxBytes
+  ) {
+    throw new Error('course_file_invalid');
+  }
+  return { code, fileName, contentType, fileSizeBytes };
+}
+
+function canAccessCourseFile(email, role, file, histories, activeStudentEmails = []) {
+  const normalizedEmail = normalizeEmail(email);
+  const teacherEmail = normalizeEmail(file && (file.teacherEmail || file.teacher_email));
+  if (!normalizedEmail || !file || file.status !== 'ready') return false;
+  if (role === 'teacher') return teacherEmail === normalizedEmail;
+  if (role !== 'student') return false;
+  if (activeStudentEmails.some((value) => normalizeEmail(value) === normalizedEmail)) return true;
+  return (Array.isArray(histories) ? histories : []).some((history) =>
+    history &&
+    history.code === file.code &&
+    normalizeEmail(history.teacherEmail) === teacherEmail &&
+    Array.isArray(history.students) &&
+    history.students.some((student) => normalizeEmail(student && student.email) === normalizedEmail),
+  );
+}
+
+module.exports = {
+  canAccessCourseFile,
+  canReadArchive,
+  normalizeEmail,
+  validateChapters,
+  validateCourseFileMetadata,
+  validateRecordingMetadata,
+};

@@ -16,6 +16,7 @@ const Room = (function () {
   let hideOverlayTimer = null, outputDeviceIndex = 0, annotationSegments = [];
   let mediaRecorder = null, recordStream = null, recordCanvas = null, recordContext = null;
   let recordAudioContext = null, recordAudioDestination = null, recordAudioSources = new Map();
+  let courseFileHub = null;
   let recordDrawFrame = 0, recordTimer = null, recordStartedAt = 0, recordEndedAt = 0, recordDurationMs = 0;
   let recordChunks = [], recordBlob = null, recordMimeType = '', recordChapters = [];
   let recordState = 'idle', recordId = null, recordUploadBusy = false, recordHistoryId = null;
@@ -72,6 +73,7 @@ const Room = (function () {
           </div>
           <progress id="rc-record-progress" class="hidden mt-2 h-2 w-full accent-green-700" max="100" value="0"></progress>
         </div>
+        <div id="rc-filehub"></div>
         <div id="rc-camwrap" class="hidden">
           <h3 class="text-sm font-bold text-green-700 mb-1">${ZUJ.esc(t('student_cams'))}</h3>
           <div id="rc-cams" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
@@ -161,6 +163,7 @@ const Room = (function () {
     $('rc-annotation').addEventListener('pointerup', stopAnnotation);
     $('rc-annotation').addEventListener('pointercancel', stopAnnotation);
     $('rc-record-retry').onclick = retryPendingRecording;
+    courseFileHub = window.CourseFiles ? CourseFiles.mount($('rc-filehub'), role) : null;
     setIdle();
     requestAnimationFrame(resizeAnnotationCanvas);
   }
@@ -1316,6 +1319,7 @@ const Room = (function () {
           return;
         }
         info = res; muteLock = !!res.locked || !!res.muteLock;
+        if (courseFileHub) courseFileHub.setCourse(res);
         $('rc-meta').textContent = res.subject + (res.section ? ' · ' + t('section_word') + ' ' + res.section : '') + ' · ' + res.code;
         $('rc-chatin').disabled = false;
         if (!joined) {
@@ -1432,6 +1436,7 @@ const Room = (function () {
   /* ------------------------------------------------------------------ */
   function cleanup() {
     active = false;
+    if (courseFileHub) courseFileHub.clear();
     clearInterval(qualityTimer); qualityTimer = null;
     clearTimeout(hideOverlayTimer); hideOverlayTimer = null;
     Object.keys(pcs).forEach(dropPeer);

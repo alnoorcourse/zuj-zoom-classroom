@@ -89,6 +89,13 @@ mountArchiveRoutes(app, {
   auth,
   userFromToken,
   getHistory: () => db.history,
+  getCourse: (code) => db.codes[code] || null,
+  getActiveStudents: (code) => {
+    const room = rooms.get(code);
+    return room
+      ? [...room.students.values()].filter((student) => student.socketId).map((student) => student.email)
+      : [];
+  },
 });
 
 /* ---------- avatars ---------- */

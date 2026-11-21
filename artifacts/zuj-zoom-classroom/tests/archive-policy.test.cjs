@@ -1,8 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  canAccessCourseFile,
   canReadArchive,
   validateChapters,
+  validateCourseFileMetadata,
   validateRecordingMetadata,
 } = require('../archive-policy.cjs');
 
@@ -60,4 +62,50 @@ test('recording metadata accepts bounded WebM and rejects invalid size or type',
     contentType: 'text/html',
     chapters: [],
   }, 5000), /recording_metadata_invalid/);
+});
+
+test('course file access is limited to its teacher and attending or currently connected students', () => {
+  const file = {
+    code: 'cs101',
+    teacher_email: 'teacher@zuj.edu.jo',
+    status: 'ready',
+  };
+  assert.equal(canAccessCourseFile('teacher@zuj.edu.jo', 'teacher', file, [], []), true);
+  assert.equal(canAccessCourseFile('other@zuj.edu.jo', 'teacher', file, [], []), false);
+  assert.equal(canAccessCourseFile('student@std-zuj.edu.jo', 'student', file, [history], []), true);
+  assert.equal(canAccessCourseFile('live@std-zuj.edu.jo', 'student', file, [], ['live@std-zuj.edu.jo']), true);
+  assert.equal(canAccessCourseFile('other@std-zuj.edu.jo', 'student', file, [], []), false);
+  assert.equal(canAccessCourseFile('student@std-zuj.edu.jo', 'student', { ...file, status: 'uploading' }, [history], []), false);
+});
+
+test('course file metadata permits supported references and rejects type, code, and size violations', () => {
+  assert.deepEqual(validateCourseFileMetadata({
+    code: ' CS101 ',
+    fileName: 'slides.pptx',
+    contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    fileSizeBytes: 1024,
+  }, 2048), {
+    code: 'cs101',
+    fileName: 'slides.pptx',
+    contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    fileSizeBytes: 1024,
+  });
+  assert.throws(() => validateCourseFileMetadata({
+    code: 'cs101',
+    fileName: 'notes.pdf',
+    contentType: 'text/html',
+    fileSizeBytes: 1024,
+  }, 2048), /course_file_invalid/);
+  assert.throws(() => validateCourseFileMetadata({
+    code: 'invalid!',
+    fileName: 'notes.pdf',
+    contentType: 'application/pdf',
+    fileSizeBytes: 1024,
+  }, 2048), /course_file_invalid/);
+  assert.throws(() => validateCourseFileMetadata({
+    code: 'cs101',
+    fileName: 'notes.pdf',
+    contentType: 'application/pdf',
+    fileSizeBytes: 2049,
+  }, 2048), /course_file_invalid/);
 });

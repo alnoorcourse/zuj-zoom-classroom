@@ -1,12 +1,25 @@
 const crypto = require('crypto');
 const { Pool } = require('pg');
 const oidcPromise = import('openid-client');
-const { canReadArchive, normalizeEmail, validateRecordingMetadata } = require('./archive-policy.cjs');
-const { archiveObjectPath, getObjectFile, getPrivateDirectory, signObjectUrl } = require('./archive-storage.cjs');
+const {
+  canAccessCourseFile,
+  canReadArchive,
+  normalizeEmail,
+  validateCourseFileMetadata,
+  validateRecordingMetadata,
+} = require('./archive-policy.cjs');
+const {
+  archiveObjectPath,
+  courseFileObjectPath,
+  getObjectFile,
+  getPrivateDirectory,
+  signObjectUrl,
+} = require('./archive-storage.cjs');
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const OIDC_TRANSACTION_TTL_MS = 10 * 60 * 1000;
 const MAX_RECORDING_BYTES = 3 * 1024 * 1024 * 1024;
+const MAX_COURSE_FILE_BYTES = 100 * 1024 * 1024;
 const ARCHIVE_COOKIE = 'zuj_archive_sid';
 const STATE_COOKIE = 'zuj_archive_state';
 
@@ -139,6 +152,19 @@ function normalizedRecording(row) {
   };
 }
 
+function normalizedCourseFile(row) {
+  return {
+    id: row.id,
+    code: row.code,
+    fileName: row.file_name,
+    contentType: row.content_type,
+    fileSizeBytes: Number(row.file_size_bytes),
+    status: row.status,
+    failureReason: row.failure_reason || null,
+    createdAt: new Date(row.created_at).getTime(),
+  };
+}
+
 function recordingAccess(email, row, histories) {
   return canReadArchive(email, {
     historyId: row.history_id,
@@ -171,7 +197,7 @@ function validateLectureWindow(metadata, history) {
     metadata.durationMs <= lectureDurationMs + allowedSkewMs;
 }
 
-function mountArchiveRoutes(app, { auth, userFromToken, getHistory }) {
+function mountArchiveRoutes(app, { auth, userFromToken, getHistory, getCourse, getActiveStudents }) {
   app.get('/classroom-api/archive-auth/login', async (req, res) => {
     if (!databaseReady(res)) return;
     try {
@@ -532,6 +558,231 @@ function mountArchiveRoutes(app, { auth, userFromToken, getHistory }) {
       res.status(503).json({ error: 'archive_stream_unavailable' });
     }
   });
+
+  function courseSpaceAccess(user, code, course) {
+    if (!user || !course) return false;
+    if (user.role === 'teacher') {
+      return normalizeEmail(user.email) === normalizeEmail(course.teacherEmail);
+    }
+    if (user.role !== 'student') return false;
+    const email = normalizeEmail(user.email);
+    const active = getActiveStudents ? getActiveStudents(code) : [];
+    if (active.some((value) => normalizeEmail(value) === email)) return true;
+    return getHistory().some((history) =>
+      history &&
+      history.code === code &&
+      normalizeEmail(history.teacherEmail) === normalizeEmail(course.teacherEmail) &&
+      Array.isArray(history.students) &&
+      history.students.some((student) => normalizeEmail(student && student.email) === email),
+    );
+  }
+
+  function courseFileAccess(user, row) {
+    const course = getCourse && getCourse(row.code);
+    if (!course || normalizeEmail(course.teacherEmail) !== normalizeEmail(row.teacher_email)) return false;
+    const active = getActiveStudents ? getActiveStudents(row.code) : [];
+    return canAccessCourseFile(user.email, user.role, row, getHistory(), active);
+  }
+
+  app.get(
+    '/classroom-api/course-files',
+    auth(),
+    requireArchiveIdentity,
+    requireMatchingIdentity,
+    async (req, res) => {
+      if (!databaseReady(res)) return;
+      const code = String(req.query.code || '').trim().toLowerCase();
+      if (!/^[a-z0-9_-]{3,20}$/.test(code)) return res.status(400).json({ error: 'course_code_invalid' });
+      const course = getCourse && getCourse(code);
+      if (!course) return res.status(404).json({ error: 'course_not_found' });
+      if (!courseSpaceAccess(req.user, code, course)) return res.status(403).json({ error: 'course_access_denied' });
+      try {
+        const result = await pool.query(
+          `SELECT id, code, teacher_email, file_name, content_type, file_size_bytes,
+                  status, failure_reason, created_at
+             FROM zuj_course_files
+            WHERE code = $1 AND teacher_email = $2
+            ORDER BY created_at DESC
+            LIMIT 100`,
+          [code, normalizeEmail(course.teacherEmail)],
+        );
+        const files = result.rows
+          .filter((row) => req.user.role === 'teacher' || row.status === 'ready')
+          .map(normalizedCourseFile);
+        res.json({ files });
+      } catch (error) {
+        res.status(503).json({ error: 'course_files_unavailable' });
+      }
+    },
+  );
+
+  app.post(
+    '/classroom-api/course-files',
+    auth('teacher'),
+    requireArchiveIdentity,
+    requireMatchingIdentity,
+    async (req, res) => {
+      if (!databaseReady(res)) return;
+      let metadata;
+      try {
+        metadata = validateCourseFileMetadata(req.body, MAX_COURSE_FILE_BYTES);
+      } catch (error) {
+        return res.status(400).json({ error: error.message });
+      }
+      const course = getCourse && getCourse(metadata.code);
+      if (!course || normalizeEmail(course.teacherEmail) !== normalizeEmail(req.user.email)) {
+        return res.status(403).json({ error: 'course_access_denied' });
+      }
+      try {
+        getPrivateDirectory();
+        const id = crypto.randomBytes(16).toString('hex');
+        const objectPath = courseFileObjectPath(id);
+        await pool.query(
+          `INSERT INTO zuj_course_files
+            (id, code, teacher_email, file_name, content_type, file_size_bytes,
+             object_path, status, failure_reason, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,'uploading',NULL,NOW())`,
+          [
+            id,
+            metadata.code,
+            normalizeEmail(req.user.email),
+            metadata.fileName,
+            metadata.contentType,
+            metadata.fileSizeBytes,
+            objectPath,
+          ],
+        );
+        const uploadURL = await signObjectUrl(objectPath, 'PUT', 15 * 60);
+        res.json({ fileId: id, uploadURL, contentType: metadata.contentType });
+      } catch (error) {
+        res.status(error && error.code === 'storage_not_configured' ? 503 : 500)
+          .json({ error: error && error.code === 'storage_not_configured' ? 'archive_storage_unavailable' : 'course_file_upload_setup_failed' });
+      }
+    },
+  );
+
+  app.post(
+    '/classroom-api/course-files/:id/retry-upload',
+    auth('teacher'),
+    requireArchiveIdentity,
+    requireMatchingIdentity,
+    async (req, res) => {
+      if (!databaseReady(res)) return;
+      try {
+        const result = await pool.query(
+          `SELECT id, code, teacher_email, object_path, status
+             FROM zuj_course_files WHERE id = $1 LIMIT 1`,
+          [req.params.id],
+        );
+        const row = result.rows[0];
+        if (!row || normalizeEmail(row.teacher_email) !== normalizeEmail(req.user.email)) {
+          return res.status(404).json({ error: 'not_found' });
+        }
+        if (row.status === 'ready') return res.status(409).json({ error: 'file_already_published' });
+        const course = getCourse && getCourse(row.code);
+        if (!course || normalizeEmail(course.teacherEmail) !== normalizeEmail(req.user.email)) {
+          return res.status(403).json({ error: 'course_access_denied' });
+        }
+        const uploadURL = await signObjectUrl(row.object_path, 'PUT', 15 * 60);
+        await pool.query(
+          `UPDATE zuj_course_files
+              SET status = 'uploading', failure_reason = NULL, updated_at = NOW()
+            WHERE id = $1`,
+          [row.id],
+        );
+        res.json({ fileId: row.id, uploadURL });
+      } catch (error) {
+        res.status(error && error.code === 'storage_not_configured' ? 503 : 500)
+          .json({ error: error && error.code === 'storage_not_configured' ? 'archive_storage_unavailable' : 'course_file_upload_setup_failed' });
+      }
+    },
+  );
+
+  app.post(
+    '/classroom-api/course-files/:id/complete',
+    auth('teacher'),
+    requireArchiveIdentity,
+    requireMatchingIdentity,
+    async (req, res) => {
+      if (!databaseReady(res)) return;
+      try {
+        const result = await pool.query(
+          `SELECT id, code, teacher_email, file_name, content_type, file_size_bytes, object_path, status
+             FROM zuj_course_files WHERE id = $1 LIMIT 1`,
+          [req.params.id],
+        );
+        const row = result.rows[0];
+        if (!row || normalizeEmail(row.teacher_email) !== normalizeEmail(req.user.email)) {
+          return res.status(404).json({ error: 'not_found' });
+        }
+        if (row.status === 'ready') return res.json({ ok: true });
+        const course = getCourse && getCourse(row.code);
+        if (!course || normalizeEmail(course.teacherEmail) !== normalizeEmail(req.user.email)) {
+          return res.status(403).json({ error: 'course_access_denied' });
+        }
+        const file = getObjectFile(row.object_path);
+        const [exists] = await file.exists();
+        if (!exists) return res.status(409).json({ error: 'upload_incomplete' });
+        const [objectMetadata] = await file.getMetadata();
+        if (
+          Number(objectMetadata.size) !== Number(row.file_size_bytes) ||
+          (objectMetadata.contentType && objectMetadata.contentType !== row.content_type)
+        ) {
+          await pool.query(
+            `UPDATE zuj_course_files
+                SET status = 'failed', failure_reason = 'upload_mismatch', updated_at = NOW()
+              WHERE id = $1`,
+            [row.id],
+          );
+          return res.status(409).json({ error: 'upload_mismatch' });
+        }
+        await pool.query(
+          `UPDATE zuj_course_files SET status = 'ready', failure_reason = NULL, updated_at = NOW()
+            WHERE id = $1`,
+          [row.id],
+        );
+        res.json({ ok: true });
+      } catch (error) {
+        res.status(503).json({ error: 'course_files_unavailable' });
+      }
+    },
+  );
+
+  app.get(
+    '/classroom-api/course-files/:id/download',
+    auth(),
+    requireArchiveIdentity,
+    requireMatchingIdentity,
+    async (req, res) => {
+      if (!databaseReady(res)) return;
+      try {
+        const result = await pool.query(
+          `SELECT id, code, teacher_email, file_name, content_type, file_size_bytes, object_path, status
+             FROM zuj_course_files WHERE id = $1 LIMIT 1`,
+          [req.params.id],
+        );
+        const row = result.rows[0];
+        if (!row || !courseFileAccess(req.user, row)) return res.status(404).json({ error: 'not_found' });
+        const file = getObjectFile(row.object_path);
+        const [exists] = await file.exists();
+        if (!exists) return res.status(404).json({ error: 'not_found' });
+        res.attachment(row.file_name);
+        res.set({
+          'Cache-Control': 'private, no-store',
+          'Content-Type': row.content_type,
+          'X-Content-Type-Options': 'nosniff',
+        });
+        const stream = file.createReadStream();
+        stream.on('error', () => {
+          if (!res.headersSent) res.status(502).end();
+          else res.destroy();
+        });
+        stream.pipe(res);
+      } catch (error) {
+        res.status(503).json({ error: 'course_files_unavailable' });
+      }
+    },
+  );
 }
 
 module.exports = { mountArchiveRoutes };

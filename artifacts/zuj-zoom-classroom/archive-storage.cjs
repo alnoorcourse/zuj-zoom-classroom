@@ -41,6 +41,10 @@ function archiveObjectPath(id, contentType = 'video/webm') {
   return `/objects/lecture-archives/${id}.${extension}`;
 }
 
+function courseFileObjectPath(id) {
+  return `/objects/course-files/${id}`;
+}
+
 function storagePathForObject(objectPath) {
   if (typeof objectPath !== 'string' || !objectPath.startsWith('/objects/')) {
     const error = new Error('storage_path_invalid');
@@ -88,4 +92,4 @@ function getObjectFile(objectPath) {
   return storageClient.bucket(bucketName).file(objectName);
 }
 
-module.exports = { archiveObjectPath, getObjectFile, getPrivateDirectory, signObjectUrl };
+module.exports = { archiveObjectPath, courseFileObjectPath, getObjectFile, getPrivateDirectory, signObjectUrl };

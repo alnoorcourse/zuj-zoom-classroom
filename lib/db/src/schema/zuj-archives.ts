@@ -75,3 +75,29 @@ export const courseRecordingsTable = pgTable(
     index("zuj_course_recordings_code_idx").on(table.code),
   ],
 );
+
+export const courseFilesTable = pgTable(
+  "zuj_course_files",
+  {
+    id: varchar("id", { length: 32 }).primaryKey(),
+    code: varchar("code", { length: 20 }).notNull(),
+    teacherEmail: varchar("teacher_email", { length: 320 }).notNull(),
+    fileName: varchar("file_name", { length: 200 }).notNull(),
+    contentType: varchar("content_type", { length: 128 }).notNull(),
+    fileSizeBytes: bigint("file_size_bytes", { mode: "number" }).notNull(),
+    objectPath: text("object_path").notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("uploading"),
+    failureReason: text("failure_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("zuj_course_files_code_created_idx").on(table.code, table.createdAt),
+    index("zuj_course_files_teacher_idx").on(table.teacherEmail),
+    index("zuj_course_files_status_idx").on(table.status),
+  ],
+);
