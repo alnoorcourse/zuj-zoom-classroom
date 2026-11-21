@@ -122,7 +122,10 @@
         video.classList.remove('hidden');
         video.play().catch(() => {});
       };
-      card.append(play, video);
+      const download = text('a', 'ms-2 mt-3 inline-flex rounded-xl border border-green-700 px-4 py-2 text-sm font-bold text-green-800 hover:bg-green-50', t('archive_download'));
+      download.href = '/classroom-api/archives/' + encodeURIComponent(recording.id) + '/stream?download=1';
+      download.rel = 'nofollow';
+      card.append(play, download, video);
 
       if (Array.isArray(recording.chapters) && recording.chapters.length) {
         const heading = text('h4', 'mt-4 text-sm font-bold text-green-800', t('archive_chapters'));

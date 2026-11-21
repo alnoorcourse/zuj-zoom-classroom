@@ -18,7 +18,7 @@ const Room = (function () {
   let recordAudioContext = null, recordAudioDestination = null, recordAudioSources = new Map();
   let recordDrawFrame = 0, recordTimer = null, recordStartedAt = 0, recordEndedAt = 0, recordDurationMs = 0;
   let recordChunks = [], recordBlob = null, recordMimeType = '', recordChapters = [];
-  let recordState = 'idle', recordId = null, recordUploadBusy = false;
+  let recordState = 'idle', recordId = null, recordUploadBusy = false, recordHistoryId = null;
   const cb = {};
 
   /* ------------------------------------------------------------------ */
@@ -288,6 +288,7 @@ const Room = (function () {
     $('rc-audio-out').disabled = !active;
     $('rc-annotate').disabled = $('rc-clear-annotation').disabled = !active;
     $('rc-eraser').disabled = $('rc-annotation-color').disabled = $('rc-annotation-width').disabled = !active;
+    updateRecordingButtons();
     const sh = $('rc-share');
     if (sh) { sh.textContent = t(sharing ? 'stop_share' : 'share_screen'); sh.className = 'rc-btn ' + (sharing ? 'rc-red' : 'rc-off'); }
     updateAnnotationControls();
@@ -400,6 +401,353 @@ const Room = (function () {
       if (tr) tr.sender.replaceTrack(track('video')).catch((e) => console.warn('Screen track swap failed', e));
     });
     refreshButtons();
+  }
+
+  const MAX_RECORDING_BYTES = 3 * 1024 * 1024 * 1024;
+  const RECORD_STATUS_KEYS = {
+    starting: 'record_status_starting',
+    recording: 'record_status_live',
+    stopped: 'record_status_stopped',
+    uploading: 'record_status_uploading',
+    retry: 'record_status_retry',
+    published: 'record_status_published',
+    unsupported: 'record_status_unsupported',
+    tooLarge: 'record_status_too_large',
+    storage: 'record_status_storage',
+    idle: 'record_status_idle',
+  };
+
+  function setRecordState(next) {
+    recordState = next;
+    const panel = $('rc-record-panel');
+    const indicator = $('rc-record-indicator');
+    if (!panel || !indicator) return;
+    panel.classList.toggle('hidden', next === 'idle' || next === 'recording');
+    indicator.classList.toggle('hidden', next !== 'recording');
+    const label = $('rc-record-status-text');
+    if (label) label.textContent = t(RECORD_STATUS_KEYS[next] || 'record_status_idle');
+    const retry = $('rc-record-retry');
+    if (retry) {
+      retry.classList.toggle('hidden', !(['retry', 'storage'].includes(next) && !!recordBlob && !!recordHistoryId));
+      retry.textContent = t('record_retry_upload');
+    }
+    const progress = $('rc-record-progress');
+    if (progress) {
+      progress.classList.toggle('hidden', next !== 'uploading' && next !== 'retry');
+      if (next !== 'retry') progress.value = 0;
+    }
+    updateRecordingButtons();
+  }
+
+  function updateRecordingButtons() {
+    const button = $('rc-record');
+    const chapter = $('rc-chapter');
+    if (button) {
+      const isRecording = recordState === 'recording' || recordState === 'starting';
+      button.textContent = t(isRecording ? 'record_stop' : 'record_start');
+      button.className = 'rc-btn ' + (isRecording ? 'rc-red' : 'rc-off');
+      button.disabled = !active || recordUploadBusy || recordState === 'starting' || !!recordBlob && !isRecording;
+    }
+    if (chapter) chapter.disabled = !active || recordState !== 'recording';
+  }
+
+  async function updateRecordingIdentityButton() {
+    const button = $('rc-record-auth');
+    if (!button) return;
+    if (!active || !window.ArchiveUI) {
+      button.classList.remove('hidden');
+      button.disabled = !window.ArchiveUI;
+      return;
+    }
+    try {
+      const identity = await ArchiveUI.checkIdentity();
+      const email = String(user && user.email || '').trim().toLowerCase();
+      const verified = identity.authenticated && identity.emailMatches &&
+        String(identity.email || '').trim().toLowerCase() === email;
+      button.classList.toggle('hidden', verified);
+      button.disabled = verified;
+    } catch (error) {
+      button.classList.remove('hidden');
+      button.disabled = false;
+    }
+  }
+
+  function openRecordingIdentity() {
+    if (!window.ArchiveUI) return ZUJ.toast(t('archive_load_failed'), { info: true, ms: 5000 });
+    ArchiveUI.openIdentity(() => {
+      updateRecordingIdentityButton();
+      ZUJ.toast(t('archive_verify_hint'), { info: true, ms: 3000 });
+    });
+  }
+
+  function addRecordingAudioStream(stream) {
+    if (!recordAudioContext || !recordAudioDestination || !stream) return;
+    stream.getAudioTracks().forEach((audioTrack) => {
+      if (audioTrack.readyState !== 'live' || recordAudioSources.has(audioTrack.id)) return;
+      try {
+        const source = recordAudioContext.createMediaStreamSource(new MediaStream([audioTrack]));
+        const gain = recordAudioContext.createGain();
+        gain.gain.value = 0.9;
+        source.connect(gain).connect(recordAudioDestination);
+        recordAudioSources.set(audioTrack.id, { source, gain });
+      } catch (error) {
+        console.warn('Could not mix a lecture audio track:', error && error.name);
+      }
+    });
+  }
+
+  function drawRecordingVideo(video, x, y, width, height, cover) {
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+    const sourceRatio = video.videoWidth / video.videoHeight;
+    const targetRatio = width / height;
+    let sx = 0, sy = 0, sw = video.videoWidth, sh = video.videoHeight;
+    if (cover) {
+      if (sourceRatio > targetRatio) {
+        sw = video.videoHeight * targetRatio;
+        sx = (video.videoWidth - sw) / 2;
+      } else {
+        sh = video.videoWidth / targetRatio;
+        sy = (video.videoHeight - sh) / 2;
+      }
+      recordContext.drawImage(video, sx, sy, sw, sh, x, y, width, height);
+    } else {
+      const scale = Math.min(width / video.videoWidth, height / video.videoHeight);
+      const drawWidth = video.videoWidth * scale;
+      const drawHeight = video.videoHeight * scale;
+      recordContext.drawImage(video, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
+    }
+  }
+
+  function drawRecordingFrame() {
+    if (!recordContext || recordState !== 'recording') return;
+    const canvas = recordCanvas;
+    recordContext.fillStyle = '#0b1220';
+    recordContext.fillRect(0, 0, canvas.width, canvas.height);
+    drawRecordingVideo($('rc-main'), 0, 0, canvas.width, canvas.height, !sharing);
+    if (sharing && camOn && localStream && localStream.getVideoTracks().some((track) => track.readyState === 'live')) {
+      const width = 420, height = 236, x = canvas.width - width - 38, y = canvas.height - height - 90;
+      recordContext.fillStyle = '#ffffff';
+      recordContext.fillRect(x - 5, y - 5, width + 10, height + 10);
+      drawRecordingVideo($('rc-self'), x, y, width, height, true);
+    }
+    recordContext.fillStyle = 'rgba(5, 20, 14, 0.58)';
+    recordContext.fillRect(28, canvas.height - 58, 400, 34);
+    recordContext.fillStyle = '#ffffff';
+    recordContext.font = '600 22px system-ui, sans-serif';
+    recordContext.fillText('ZUJ Zoom · Lecture Recording', 42, canvas.height - 35);
+    recordDrawFrame = requestAnimationFrame(drawRecordingFrame);
+  }
+
+  function supportedRecordingType() {
+    if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+    return ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+      .find((type) => MediaRecorder.isTypeSupported(type)) || '';
+  }
+
+  async function startRecording() {
+    if (!window.ArchiveUI || !window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream ||
+        !window.AudioContext && !window.webkitAudioContext) {
+      setRecordState('unsupported');
+      return ZUJ.toast(t('record_status_unsupported'), { info: true, ms: 6000 });
+    }
+    if (!active || role !== 'teacher') return;
+    if (!recordHistoryId) recordHistoryId = null;
+    setRecordState('starting');
+    try {
+      const identity = await ArchiveUI.checkIdentity();
+      if (!identity.authenticated || !identity.emailMatches ||
+          String(identity.email || '').trim().toLowerCase() !== String(user.email || '').trim().toLowerCase()) {
+        setRecordState('idle');
+        ZUJ.toast(t('record_verify_first'), { info: true, ms: 6000 });
+        updateRecordingIdentityButton();
+        return;
+      }
+      recordMimeType = supportedRecordingType();
+      if (!recordMimeType) throw new Error('unsupported');
+      recordCanvas = document.createElement('canvas');
+      recordCanvas.width = 1920;
+      recordCanvas.height = 1080;
+      recordContext = recordCanvas.getContext('2d');
+      if (!recordContext) throw new Error('unsupported');
+      const videoStream = recordCanvas.captureStream(30);
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      recordAudioContext = new AudioContextClass();
+      await recordAudioContext.resume();
+      recordAudioDestination = recordAudioContext.createMediaStreamDestination();
+      recordAudioSources = new Map();
+      addRecordingAudioStream(localStream);
+      addRecordingAudioStream(screenStream);
+      Object.values(pcs).forEach((peer) => addRecordingAudioStream(peer.remoteStream));
+      recordStream = new MediaStream([
+        ...videoStream.getVideoTracks(),
+        ...recordAudioDestination.stream.getAudioTracks(),
+      ]);
+      recordChunks = [];
+      recordBlob = null;
+      recordId = null;
+      recordStartedAt = Date.now();
+      recordEndedAt = 0;
+      recordDurationMs = 0;
+      recordChapters = [{ title: t('recording_chapter_started'), atMs: 0 }];
+      const options = { mimeType: recordMimeType, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 };
+      mediaRecorder = new MediaRecorder(recordStream, options);
+      let byteCount = 0;
+      mediaRecorder.ondataavailable = (event) => {
+        if (!event.data || !event.data.size || recordState === 'tooLarge') return;
+        if (byteCount + event.data.size > MAX_RECORDING_BYTES) {
+          setRecordState('tooLarge');
+          if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+          return;
+        }
+        byteCount += event.data.size;
+        recordChunks.push(event.data);
+      };
+      mediaRecorder.onerror = () => {
+        setRecordState('unsupported');
+        ZUJ.toast(t('record_status_unsupported'), { info: true, ms: 6000 });
+      };
+      mediaRecorder.onstop = () => {
+        if (recordState !== 'tooLarge') {
+          recordBlob = new Blob(recordChunks, { type: recordMimeType.split(';')[0] || 'video/webm' });
+          recordEndedAt = Date.now();
+          recordDurationMs = Math.max(0, recordEndedAt - recordStartedAt);
+          if (recordBlob.size > MAX_RECORDING_BYTES) {
+            recordBlob = null;
+            setRecordState('tooLarge');
+          } else {
+            setRecordState('stopped');
+          }
+        }
+        mediaRecorder = null;
+        clearInterval(recordTimer);
+        recordTimer = null;
+        cancelAnimationFrame(recordDrawFrame);
+        recordDrawFrame = 0;
+        recordAudioSources.forEach(({ source, gain }) => {
+          try { source.disconnect(); gain.disconnect(); } catch (error) {}
+        });
+        recordAudioSources.clear();
+        if (recordAudioContext) recordAudioContext.close().catch(() => {});
+        recordAudioContext = null;
+        recordAudioDestination = null;
+        recordStream = null;
+        recordContext = null;
+        recordCanvas = null;
+      };
+      drawRecordingFrame();
+      mediaRecorder.start(10000);
+      setRecordState('recording');
+      clearInterval(recordTimer);
+      recordTimer = setInterval(() => {
+        const seconds = Math.floor((Date.now() - recordStartedAt) / 1000);
+        const clock = $('rc-record-clock');
+        if (clock) clock.textContent = ZUJ.fmtDur(seconds);
+      }, 1000);
+    } catch (error) {
+      console.warn('Lecture recording could not start:', error && error.name);
+      setRecordState('unsupported');
+      stopRecordingResources();
+      ZUJ.toast(t('record_status_unsupported'), { info: true, ms: 6000 });
+    }
+  }
+
+  function stopRecordingResources() {
+    clearInterval(recordTimer);
+    recordTimer = null;
+    cancelAnimationFrame(recordDrawFrame);
+    recordDrawFrame = 0;
+    if (recordStream) recordStream.getTracks().forEach((track) => track.stop());
+    recordAudioSources.forEach(({ source, gain }) => {
+      try { source.disconnect(); gain.disconnect(); } catch (error) {}
+    });
+    recordAudioSources.clear();
+    if (recordAudioContext) recordAudioContext.close().catch(() => {});
+    recordAudioContext = null;
+    recordAudioDestination = null;
+    recordStream = null;
+    recordContext = null;
+    recordCanvas = null;
+  }
+
+  function stopRecording() {
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') return Promise.resolve(recordBlob);
+    const recorder = mediaRecorder;
+    return new Promise((resolve) => {
+      recorder.addEventListener('stop', () => resolve(recordBlob), { once: true });
+      try { recorder.stop(); } catch (error) { resolve(recordBlob); }
+    });
+  }
+
+  async function toggleRecording() {
+    if (recordState === 'recording') {
+      await stopRecording();
+      return;
+    }
+    if (recordBlob) return ZUJ.toast(t('record_status_retry'), { info: true, ms: 5000 });
+    startRecording();
+  }
+
+  function addRecordingChapter(title) {
+    if (recordState !== 'recording' || !recordStartedAt) return;
+    const safeTitle = String(title || '').trim().slice(0, 100);
+    if (!safeTitle) return;
+    recordChapters.push({ title: safeTitle, atMs: Math.max(0, Date.now() - recordStartedAt) });
+  }
+
+  function addManualChapter() {
+    if (recordState !== 'recording') return;
+    const title = window.prompt(t('record_chapter_prompt'));
+    if (title && title.trim()) addRecordingChapter(title);
+  }
+
+  async function uploadRecording(historyId) {
+    if (!recordBlob || !historyId || recordUploadBusy) return;
+    recordHistoryId = historyId;
+    recordUploadBusy = true;
+    setRecordState('uploading');
+    try {
+      const contentType = recordBlob.type.startsWith('video/mp4') ? 'video/mp4' : 'video/webm';
+      const metadata = {
+        historyId,
+        contentType,
+        fileSizeBytes: recordBlob.size,
+        durationMs: recordDurationMs,
+        startedAt: recordStartedAt,
+        endedAt: recordEndedAt || Date.now(),
+        chapters: recordChapters,
+      };
+      const upload = await ArchiveUI.apiJson('/classroom-api/archives', 'POST', metadata);
+      recordId = upload.recordingId;
+      const progress = $('rc-record-progress');
+      await ArchiveUI.uploadFile(upload.uploadURL, recordBlob, upload.contentType || contentType, (value) => {
+        if (progress) progress.value = value;
+      });
+      await ArchiveUI.apiJson('/classroom-api/archives/' + encodeURIComponent(recordId) + '/complete', 'POST', {});
+      recordBlob = null;
+      recordId = null;
+      recordHistoryId = null;
+      recordChunks = [];
+      setRecordState('published');
+      if (window.ArchiveUI && cb.onArchivePublished) cb.onArchivePublished();
+    } catch (error) {
+      console.warn('Lecture archive upload failed:', error && error.message);
+      setRecordState(error && error.message === 'archive_storage_unavailable' ? 'storage' : 'retry');
+    } finally {
+      recordUploadBusy = false;
+      updateRecordingButtons();
+    }
+  }
+
+  function retryPendingRecording() {
+    if (recordBlob && recordHistoryId) uploadRecording(recordHistoryId);
+  }
+
+  async function endLecture() {
+    if (!socket || !confirm(t('end_confirm'))) return;
+    const endButton = $('rc-end');
+    if (endButton) endButton.disabled = true;
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') await stopRecording();
+    if (socket) socket.emit('end-lecture');
   }
 
   function shareResourceFallback() {
@@ -775,6 +1123,7 @@ const Room = (function () {
       playMedia($('rc-main'));
       return;
     }
+    if (recordAudioContext) addRecordingAudioStream(stream);
     let audio = document.getElementById('audio-' + peerId);
     if (!audio) {
       audio = document.createElement('audio');
@@ -1069,7 +1418,13 @@ const Room = (function () {
     socket.on('kicked', () => { ended = true; cleanup(); block(t('kicked_msg')); cb.onLeave && cb.onLeave('kicked'); });
     socket.on('replaced', () => { ended = true; cleanup(); block(t('replaced_msg')); cb.onLeave && cb.onLeave('replaced'); });
     socket.on('lecture-ended', () => { ended = true; cleanup(); block(t('ended_msg')); cb.onLeave && cb.onLeave('ended'); });
-    socket.on('lecture-saved', ({ id, summary }) => { ended = true; cleanup(); cb.onSaved && cb.onSaved(id, summary); });
+    socket.on('lecture-saved', async ({ id, summary }) => {
+      ended = true;
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') await stopRecording();
+      cleanup();
+      if (id && recordBlob) await uploadRecording(id);
+      cb.onSaved && cb.onSaved(id, summary);
+    });
   }
 
   /* ------------------------------------------------------------------ */

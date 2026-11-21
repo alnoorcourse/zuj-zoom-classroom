@@ -1,2 +1,3 @@
 - [Web preview routing](web-preview-routing.md) — use an artifact-owned service for imported web apps; a standalone workflow can run without being reachable through the preview.
 - [ZUJ Zoom UI scope](zuj-zoom-ui-scope.md) — preserve room validation, socket contracts, and the db.json shape during portal UI work.
+- [Lecture archive boundaries](lecture-archive-decisions.md) — keep verified archive identity and private cloud storage separate from the existing classroom login.

@@ -512,12 +512,13 @@ function mountArchiveRoutes(app, { auth, userFromToken, getHistory }) {
         status = 206;
       }
       res.status(status);
+      const disposition = req.query.download === '1' ? 'attachment' : 'inline';
       res.set({
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'private, no-store',
         'Content-Length': String(end - start + 1),
         'Content-Type': row.content_type,
-        'Content-Disposition': `inline; filename="${row.file_name}"`,
+        'Content-Disposition': `${disposition}; filename="${row.file_name}"`,
         'X-Content-Type-Options': 'nosniff',
       });
       if (status === 206) res.set('Content-Range', `bytes ${start}-${end}/${size}`);
