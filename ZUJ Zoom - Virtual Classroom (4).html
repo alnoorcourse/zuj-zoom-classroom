@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZUJ Zoom - جامعة الزيتونة الأردنية</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts (Cairo & Inter) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        zuj: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            800: '#166534',
+                            900: '#14532d',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Cairo', 'Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Cairo', 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 0.4; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+        .pulse-animation {
+            animation: pulse-ring 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col">
+
+    <!-- TOP HEADER / NAVBAR -->
+    <header class="bg-zuj-800 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Brand & University Crest -->
+            <div class="flex items-center space-x-3 space-x-reverse cursor-pointer" onclick="app.navigateTo('dashboard')">
+                <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-zuj-800 font-bold text-xl shadow-md border-2 border-zuj-100">
+                    <i class="fa-solid font-bold fa-video text-zuj-700"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-extrabold text-xl tracking-wide">ZUJ Zoom</span>
+                        <span class="bg-zuj-700 text-xs px-2 py-0.5 rounded-full text-zuj-100 font-normal hidden sm:inline-block border border-zuj-600">المحاضرات المباشرة</span>
+                    </div>
+                    <p class="text-xs text-zuj-100 font-medium">جامعة الزيتونة الأردنية - Al-Zaytoonah University of Jordan</p>
+                </div>
+            </div>
+
+            <!-- User Status / Nav Controls -->
+            <div id="nav-user-section" class="hidden flex items-center gap-4">
+                <div id="live-badge" class="hidden items-center gap-2 bg-red-600/90 text-white text-xs px-3 py-1.5 rounded-full font-semibold animate-pulse shadow-sm">
+                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                    <span id="live-badge-text">محاضرة مباشرة الآن</span>
+                </div>
+                
+                <div class="flex items-center gap-3 bg-zuj-900/60 px-3 py-1.5 rounded-xl border border-zuj-700">
+                    <div class="w-8 h-8 rounded-full bg-zuj-600 flex items-center justify-center text-white font-bold text-sm" id="user-avatar-initials">
+                        S
+                    </div>
+                    <div class="text-xs hidden md:block">
+                        <div id="nav-user-name" class="font-bold text-white">طالب اسم</div>
+                        <div id="nav-user-role" class="text-zuj-100 text-[10px]">طالب - std-zuj.edu.jo</div>
+                    </div>
+                    <button onclick="app.logout()" title="تسجيل الخروج" class="text-zuj-100 hover:text-red-300 transition-colors mr-2">
+                        <i class="fa-solid fa-right-from-bracket text-base"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- NOTIFICATION POPUP BANNER (For Teachers when hand raised or alert) -->
+    <div id="notification-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-amber-500 text-slate-900 px-6 py-3 rounded-xl shadow-2xl flex items-center gap-4 border-2 border-amber-300 font-bold transition-all transform duration-300">
+        <i class="fa-solid fa-hand text-2xl text-slate-900 animate-bounce"></i>
+        <div>
+            <div id="notification-title" class="text-sm">تنبيه رفع يد</div>
+            <div id="notification-body" class="text-xs font-normal">قام الطالب أحمد برفع يده للأسئلة.</div>
+        </div>
+        <button id="notification-action-btn" onclick="app.dismissNotification()" class="bg-slate-900 text-white hover:bg-slate-800 text-xs px-3 py-1.5 rounded-lg transition">
+            استجابة
+        </button>
+    </div>
+
+    <!-- MAIN CONTAINER -->
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- 1. AUTHENTICATION SECTION -->
+        <section id="auth-section" class="max-w-md mx-auto my-8">
+            <div class="bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden">
+                <!-- University Branding Banner -->
+                <div class="bg-zuj-800 p-6 text-center text-white relative">
+                    <div class="w-16 h-16 bg-white rounded-full mx-auto flex items-center justify-center shadow-lg text-zuj-800 text-2xl font-black border-4 border-zuj-100 mb-3">
+                        <i class="fa-solid fa-graduation-cap text-zuj-700"></i>
+                    </div>
+                    <h1 class="text-2xl font-bold">منصة ZUJ Zoom</h1>
+                    <p class="text-xs text-zuj-100 mt-1">جامعة الزيتونة الأردنية - البوابة التعليمية الموحدة</p>
+                </div>
+
+                <!-- Tabs for Auth Type -->
+                <div class="grid grid-cols-2 bg-slate-100 p-1 border-b border-slate-200">
+                    <button id="tab-student-btn" onclick="app.switchAuthTab('student')" class="py-2.5 text-sm font-bold text-zuj-800 bg-white rounded-lg shadow-sm transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-user-graduate"></i>
+                        دخول كطالب
+                    </button>
+                    <button id="tab-teacher-btn" onclick="app.switchAuthTab('teacher')" class="py-2.5 text-sm font-bold text-slate-500 hover:text-slate-800 rounded-lg transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-chalkboard-user"></i>
+                        دخول كمعلم
+                    </button>
+                </div>
+
+                <!-- Auth Form Body -->
+                <div class="p-6">
+                    <div id="auth-alert" class="hidden mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs flex items-center gap-2">
+                        <i class="fa-solid fa-circle-exclamation text-base"></i>
+                        <span id="auth-alert-text">البريد الإلكتروني يجب أن ينتهي بـ @std-zuj.edu.jo</span>
+                    </div>
+
+                    <form id="auth-form" onsubmit="app.handleLogin(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1" id="email-label">
+                                البريد الجامعي للطالب (@std-zuj.edu.jo)
+                            </label>
+                            <div class="relative">
+                                <i class="fa-solid fa-envelope absolute right-3 top-3 text-slate-400"></i>
+                                <input type="email" id="auth-email" required placeholder="مثال: student2024@std-zuj.edu.jo"
+                                       class="w-full pr-10 pl-3 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-zuj-700 focus:border-zuj-700 outline-none transition" />
+                            </div>
+                            <p id="email-hint" class="text-[11px] text-slate-500 mt-1">يجب إدخال البريد الإلكتروني الرسمي للطالب للتحقق المباشر.</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">اسمك الكامل</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-user absolute right-3 top-3 text-slate-400"></i>
+                                <input type="text" id="auth-name" required placeholder="مثال: دانا الأحمد"
+                                       class="w-full pr-10 pl-3 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-zuj-700 focus:border-zuj-700 outline-none transition" />
+                            </div>
+                        </div>
+
+                        <div id="course-selection-div" class="hidden">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">المادة الدراسية (للمعلم)</label>
+                            <select id="auth-course" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-zuj-700 focus:border-zuj-700 outline-none transition">
+                                <option value="أساسيات التمريض - Nursing Fundamentals">أساسيات التمريض - Nursing Fundamentals</option>
+                                <option value="الصيدلانيات السريرية - Clinical Pharmacology">الصيدلانيات السريرية - Clinical Pharmacology</option>
+                                <option value="التقييم الصحي - Health Assessment">التقييم الصحي - Health Assessment</option>
+                                <option value="التمريض الجراحي - Surgical Nursing">التمريض الجراحي - Surgical Nursing</option>
+                            </select>
+                        </div>
+
+                        <button type="submit" class="w-full bg-zuj-700 hover:bg-zuj-800 text-white font-bold py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 mt-2">
+                            <span>تسجيل الدخول المباشر</span>
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                    </form>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 text-center text-xs text-slate-500">
+                        <p>نظام المحاضرات الإلكترونية المباشرة - لا يتطلب رمز OTP أو تفعيل عبر البريد.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. DASHBOARD VIEW (STUDENT / TEACHER PORTAL SCHEDULE) -->
+        <section id="dashboard-section" class="hidden space-y-6">
+            <!-- Portal Header -->
+            <div class="bg-gradient-to-r from-zuj-800 to-zuj-900 rounded-2xl p-6 text-white shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <div class="flex items-center gap-3">
+                        <h2 id="welcome-message" class="text-2xl font-black">أهلاً بك في بوابة ZUJ Zoom</h2>
+                        <span id="role-badge-pill" class="bg-zuj-600 text-xs px-3 py-1 rounded-full text-white font-bold border border-zuj-500">طالب</span>
+                    </div>
+                    <p class="text-xs text-zuj-100 mt-1">جدول المحاضرات التفاعلية للفصل الدراسي الحالي - كلية التمريض والعلوم الصحية</p>
+                </div>
+                <div class="flex gap-2 w-full md:w-auto">
+                    <button onclick="app.joinLiveSession()" class="flex-1 md:flex-none bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-5 py-2.5 rounded-xl shadow-md transition flex items-center justify-center gap-2 animate-bounce">
+                        <i class="fa-solid fa-circle-play"></i>
+                        <span>الانضمام للمحاضرة المباشرة الحالية</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dashboard Content Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Main Schedule List (2 Cols) -->
+                <div class="lg:col-span-2 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-lg text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-calendar-days text-zuj-700"></i>
+                            جدول المحاضرات الأسبوعي Online
+                        </h3>
+                        <span class="text-xs text-slate-500">التحديث المباشر للجدول</span>
+                    </div>
+
+                    <!-- Lecture Cards -->
+                    <div id="schedule-list" class="space-y-3">
+                        <!-- Dynamic generated courses -->
+                    </div>
+                </div>
+
+                <!-- Sidebar Announcements & Quick Stats -->
+                <div class="space-y-4">
+                    <!-- Upcoming Live Alert Widget -->
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                        <div class="flex items-center justify-between text-xs font-bold text-slate-500">
+                            <span>المحاضرة القادمة</span>
+                            <span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">تبدأ قريباً</span>
+                        </div>
+                        <h4 class="font-bold text-slate-800 text-base" id="next-lecture-title">الصيدلانيات السريرية - Clinical Pharmacology</h4>
+                        <p class="text-xs text-slate-600">المدرس: د. أحمد الشوابكة</p>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 text-center">
+                            <div class="text-xs text-slate-500">الوقت المتبقي للبدء</div>
+                            <div id="countdown-timer" class="text-xl font-black text-zuj-700 font-mono mt-1">00:14:32</div>
+                        </div>
+                        <button onclick="app.joinLiveSession()" class="w-full bg-zuj-700 hover:bg-zuj-800 text-white font-bold py-2.5 rounded-xl text-xs transition">
+                            الانضمام المباشر للغرفة
+                        </button>
+                    </div>
+
+                    <!-- Quick University Guidelines -->
+                    <div class="bg-zuj-50 p-5 rounded-2xl border border-zuj-100 space-y-2">
+                        <h4 class="font-bold text-zuj-900 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-circle-info text-zuj-700"></i>
+                            تعليمات الحضور في ZUJ Zoom
+                        </h4>
+                        <ul class="text-xs text-zuj-800 space-y-1.5 list-disc list-inside leading-relaxed">
+                            <li>يتم احتساب نسبة الحضور تلقائياً من دقيقة الانضمام.</li>
+                            <li>استخدم خاصية "رفع اليد" ✋ عند الرغبة بالمشاركة الصوتية.</li>
+                            <li>التلويح بالألفاظ غير اللائقة في الدردشة يعرض الحساب للحظر.</li>
+                            <li>يمكن للـمعلم تصدير تقرير الحضور بنقرة واحدة (.CSV).</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. LIVE LECTURE ROOM (CLASSROOM VIEW) -->
+        <section id="classroom-section" class="hidden space-y-4">
+            <!-- Classroom Header Bar -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <button onclick="app.navigateTo('dashboard')" class="text-slate-400 hover:text-slate-700 p-2 rounded-lg bg-slate-100 transition">
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 id="room-course-title" class="font-bold text-lg text-slate-800">أساسيات التمريض - Nursing Fundamentals</h2>
+                            <span class="bg-red-100 text-red-700 text-xs px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1">
+                                <span class="w-2 h-2 rounded-full bg-red-600 animate-ping"></span>
+                                بث مباشر
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500" id="room-instructor-name">المدرس: د. محمود الزعبي | الشعبة 1</p>
+                    </div>
+                </div>
+
+                <!-- Global Teacher Controls Bar (Shown to Teacher Only) -->
+                <div id="teacher-global-controls" class="hidden flex items-center gap-2 flex-wrap">
+                    <button onclick="app.teacherMuteAll()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs px-3 py-2 rounded-xl font-bold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-microphone-slash"></i>
+                        كتم صوت الجميع (Mute All)
+                    </button>
+                    <button onclick="app.teacherUnmuteAll()" class="bg-slate-700 hover:bg-slate-800 text-white text-xs px-3 py-2 rounded-xl font-bold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-microphone"></i>
+                        إلغاء كتم الجميع
+                    </button>
+                    <button onclick="app.toggleAttendanceModal(true)" class="bg-zuj-700 hover:bg-zuj-800 text-white text-xs px-3 py-2 rounded-xl font-bold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-chart-pie"></i>
+                        تقرير الحضور والشاركات
+                    </button>
+                </div>
+            </div>
+
+            <!-- Main Live Grid: Presentation/Video Stream (Left) + Sidebar (Chat/Participants) -->
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-4">
+
+                <!-- Main Video Stream / Slides Area (3 Cols) -->
+                <div class="lg:col-span-3 space-y-3">
+                    <div class="relative bg-slate-900 rounded-2xl overflow-hidden shadow-2xl aspect-video border border-slate-800 flex flex-col justify-between">
+                        <!-- Simulated Canvas for Stream Video / Presentation Slides -->
+                        <canvas id="stream-canvas" class="absolute inset-0 w-full h-full object-cover"></canvas>
+                        
+                        <!-- Overlay Top Indicators -->
+                        <div class="relative z-10 p-4 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent text-white">
+                            <div class="flex items-center gap-2 bg-black/40 backdrop-blur-md px-3 py-1 rounded-full text-xs border border-white/10">
+                                <i class="fa-solid fa-users text-emerald-400"></i>
+                                <span id="active-participants-count">12 طالب حاضر</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="bg-zuj-700/80 text-white text-[11px] px-2.5 py-1 rounded-md font-mono border border-zuj-500" id="lecture-duration-timer">00:34:12</span>
+                            </div>
+                        </div>
+
+                        <!-- Center Hand Raise Floating Badge -->
+                        <div id="hand-raised-badge-on-screen" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 bg-amber-500/90 text-slate-900 px-6 py-3 rounded-2xl font-black text-base shadow-2xl backdrop-blur-md flex items-center gap-3 border-2 border-amber-300">
+                            <i class="fa-solid fa-hand text-3xl animate-bounce"></i>
+                            <span>لقد قمت برفع يدك! المعلم لديه إشعار الآن.</span>
+                        </div>
+
+                        <!-- Bottom Stream Toolbar Controls -->
+                        <div class="relative z-10 p-4 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex items-center justify-between text-white flex-wrap gap-2">
+                            <!-- Mic & Cam Toggles -->
+                            <div class="flex items-center gap-2">
+                                <button id="mic-toggle-btn" onclick="app.toggleMic()" class="w-10 h-10 rounded-xl bg-slate-700/80 hover:bg-slate-600 flex items-center justify-center text-white transition shadow border border-white/10">
+                                    <i class="fa-solid fa-microphone text-sm"></i>
+                                </button>
+                                <button id="cam-toggle-btn" onclick="app.toggleCam()" class="w-10 h-10 rounded-xl bg-slate-700/80 hover:bg-slate-600 flex items-center justify-center text-white transition shadow border border-white/10">
+                                    <i class="fa-solid fa-video text-sm"></i>
+                                </button>
+                            </div>
+
+                            <!-- Interactive Student Raise Hand Button -->
+                            <div class="flex items-center gap-2">
+                                <button id="raise-hand-btn" onclick="app.toggleRaiseHand()" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-4 py-2 rounded-xl text-xs transition flex items-center gap-2 shadow-lg border border-amber-300">
+                                    <i class="fa-solid fa-hand text-sm"></i>
+                                    <span id="raise-hand-text">رفع اليد (✋)</span>
+                                </button>
+                            </div>
+
+                            <!-- Slide Controls / Presentation Navigation (For Teacher or View) -->
+                            <div class="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-white/10 text-xs">
+                                <button onclick="app.changeSlide(-1)" class="hover:text-emerald-400"><i class="fa-solid fa-chevron-right"></i></button>
+                                <span>شريحة <span id="current-slide-num">3</span> / 12</span>
+                                <button onclick="app.changeSlide(1)" class="hover:text-emerald-400"><i class="fa-solid fa-chevron-left"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Sidebar: Live Chat & Participants Tab -->
+                <div class="lg:col-span-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-[500px] lg:h-auto overflow-hidden">
+                    <!-- Tab Switcher -->
+                    <div class="grid grid-cols-2 bg-slate-100 p-1 border-b border-slate-200 text-xs font-bold">
+                        <button id="tab-chat-btn" onclick="app.switchSidebarTab('chat')" class="py-2 bg-white text-zuj-800 rounded-lg shadow-sm flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-comments"></i>
+                            الدردشة المباشرة
+                        </button>
+                        <button id="tab-participants-btn" onclick="app.switchSidebarTab('participants')" class="py-2 text-slate-500 hover:text-slate-800 rounded-lg flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-users"></i>
+                            الحاضرون (<span id="participants-tab-count">12</span>)
+                        </button>
+                    </div>
+
+                    <!-- CHAT CONTAINER -->
+                    <div id="sidebar-chat-view" class="flex-grow flex flex-col justify-between p-3 overflow-hidden">
+                        <!-- Chat Messages Stream -->
+                        <div id="chat-messages-box" class="flex-grow overflow-y-auto space-y-3 pr-1 custom-scrollbar text-xs">
+                            <!-- Dynamic messages loaded here -->
+                        </div>
+
+                        <!-- Chat Input Box -->
+                        <form onsubmit="app.sendChatMessage(event)" class="mt-3 flex gap-2 pt-2 border-t border-slate-100">
+                            <input type="text" id="chat-input" placeholder="اكتب سؤالك أو تعليقك..." required
+                                   class="flex-grow bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-zuj-700" />
+                            <button type="submit" class="bg-zuj-700 hover:bg-zuj-800 text-white px-3 py-2 rounded-xl text-xs transition">
+                                <i class="fa-solid fa-paper-plane"></i>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- PARTICIPANTS LIST VIEW -->
+                    <div id="sidebar-participants-view" class="hidden flex-grow p-3 overflow-y-auto space-y-2 custom-scrollbar">
+                        <div class="text-[11px] font-bold text-slate-400 mb-2 uppercase">قائمة الحضور الفعلية</div>
+                        <div id="participants-list-box" class="space-y-2">
+                            <!-- Dynamic participants -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. TEACHER ATTENDANCE & ANALYTICS MODAL -->
+        <div id="attendance-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+                <!-- Modal Header -->
+                <div class="bg-zuj-800 text-white p-5 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-lg flex items-center gap-2">
+                            <i class="fa-solid fa-file-invoice"></i>
+                            تقرير الحضور والمشاركة المباشرة (Attendance Report)
+                        </h3>
+                        <p class="text-xs text-zuj-100 mt-0.5">جامعة الزيتونة الأردنية - التوثيق الآلي للمحاضرة</p>
+                    </div>
+                    <button onclick="app.toggleAttendanceModal(false)" class="text-zuj-100 hover:text-white text-xl">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Modal Body: Table -->
+                <div class="p-6 overflow-y-auto flex-grow custom-scrollbar space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
+                        <div>
+                            <span class="text-slate-500">المادة:</span>
+                            <span class="font-bold text-slate-800 mr-1" id="report-course-name">أساسيات التمريض</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500">إجمالي الحضور:</span>
+                            <span class="font-bold text-zuj-700 mr-1" id="report-total-students">12 طالب</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500">تاريخ المحاضرة:</span>
+                            <span class="font-bold text-slate-800 mr-1" id="report-date">2026-10-20</span>
+                        </div>
+                    </div>
+
+                    <!-- Attendance Table -->
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-right text-xs">
+                            <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                <tr>
+                                    <th class="p-3">اسم الطالب</th>
+                                    <th class="p-3">الرقم الجامعي / البريد</th>
+                                    <th class="p-3">وقت الانضمام</th>
+                                    <th class="p-3">نسبة مدة الحضور (%)</th>
+                                    <th class="p-3">عدد مرات رفع اليد</th>
+                                    <th class="p-3">إجراء</th>
+                                </tr>
+                            </thead>
+                            <tbody id="attendance-table-body" class="divide-y divide-slate-100">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Modal Footer -->
+                <div class="bg-slate-50 p-4 border-t border-slate-200 flex items-center justify-between">
+                    <span class="text-xs text-slate-500">يمكن تصدير هذا التقرير مباشرة إلى ملف CSV متوافق مع Excel.</span>
+                    <button onclick="app.exportAttendanceCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs transition flex items-center gap-2 shadow-md">
+                        <i class="fa-solid fa-file-csv text-base"></i>
+                        <span>تصدير التقرير (.CSV)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-slate-900 text-slate-400 text-xs py-6 mt-12 border-t border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 text-center space-y-2">
+            <p>جميع الحقوق محفوظة © جامعة الزيتونة الأردنية (Al-Zaytoonah University of Jordan) 2026</p>
+            <p class="text-slate-500">منصة ZUJ Zoom - نظام التعلم عن بُعد الموحد للجامعة</p>
+        </div>
+    </footer>
+
+    <!-- JAVASCRIPT APPLICATION LOGIC -->
+    <script>
+        // Global State & Data Store
+        const appState = {
+            currentUser: null, // { name, email, role: 'student' | 'teacher', id }
+            authTab: 'student',
+            activeView: 'auth', // 'auth', 'dashboard', 'classroom'
+            micActive: true,
+            camActive: true,
+            handRaised: false,
+            currentSlide: 1,
+            activeCourse: 'أساسيات التمريض - Nursing Fundamentals',
+            participants: [
+                { id: 'zuj-101', name: 'د. محمود الزعبي', email: 'prof.alzoubi@zuj.edu.jo', role: 'teacher', joinTime: '09:00 AM', durationPct: 100, handRaises: 0, isMuted: false },
+                { id: 'zuj-201', name: 'أحمد محمود العبدالله', email: '202210145@std-zuj.edu.jo', role: 'student', joinTime: '09:02 AM', durationPct: 96, handRaises: 2, isMuted: false },
+                { id: 'zuj-202', name: 'سارة خالد الخوالدة', email: '202310890@std-zuj.edu.jo', role: 'student', joinTime: '09:01 AM', durationPct: 98, handRaises: 1, isMuted: false },
+                { id: 'zuj-203', name: 'عمر القضاة', email: '202110432@std-zuj.edu.jo', role: 'student', joinTime: '09:05 AM', durationPct: 90, handRaises: 0, isMuted: true },
+                { id: 'zuj-204', name: 'فرح الشوابكة', email: '202310112@std-zuj.edu.jo', role: 'student', joinTime: '09:00 AM', durationPct: 100, handRaises: 3, isMuted: false },
+                { id: 'zuj-205', name: 'محمد بني هاني', email: '202210998@std-zuj.edu.jo', role: 'student', joinTime: '09:10 AM', durationPct: 82, handRaises: 0, isMuted: false },
+            ],
+            chatMessages: [
+                { sender: 'د. محمود الزعبي', role: 'teacher', text: 'أهلاً بكم جميعاً في محاضرة اليوم. سنبدأ بشرح التقييم السريري.', time: '09:01 AM' },
+                { sender: 'سارة خالد الخوالدة', role: 'student', text: 'صباح الخير دكتور، الملف موجود على المنصة؟', time: '09:03 AM' },
+                { sender: 'د. محمود الزعبي', role: 'teacher', text: 'نعم سارة، العرض التقديمي متاح أيضاً على الشاشة الآن.', time: '09:04 AM' }
+            ],
+            handRaiseQueue: [],
+            canvasAnimId: null
+        };
+
+        const app = {
+            init() {
+                // Check local session
+                const savedUser = sessionStorage.getItem('zuj_user');
+                if (savedUser) {
+                    appState.currentUser = JSON.parse(savedUser);
+                    this.navigateTo('dashboard');
+                } else {
+                    this.navigateTo('auth');
+                }
+
+                this.renderSchedule();
+                this.initCanvasAnimation();
+            },
+
+            switchAuthTab(type) {
+                appState.authTab = type;
+                const studentBtn = document.getElementById('tab-student-btn');
+                const teacherBtn = document.getElementById('tab-teacher-btn');
+                const emailLabel = document.getElementById('email-label');
+                const emailInput = document.getElementById('auth-email');
+                const emailHint = document.getElementById('email-hint');
+                const courseDiv = document.getElementById('course-selection-div');
+                const alertBox = document.getElementById('auth-alert');
+
+                alertBox.classList.add('hidden');
+
+                if (type === 'student') {
+                    studentBtn.className = 'py-2.5 text-sm font-bold text-zuj-800 bg-white rounded-lg shadow-sm transition-all flex items-center justify-center gap-2';
+                    teacherBtn.className = 'py-2.5 text-sm font-bold text-slate-500 hover:text-slate-800 rounded-lg transition-all flex items-center justify-center gap-2';
+                    emailLabel.textContent = 'البريد الجامعي للطالب (@std-zuj.edu.jo)';
+                    emailInput.placeholder = 'مثال: student2024@std-zuj.edu.jo';
+                    emailHint.textContent = 'يجب إدخال البريد الإلكتروني الرسمي للطالب للتحقق المباشر.';
+                    courseDiv.classList.add('hidden');
+                } else {
+                    teacherBtn.className = 'py-2.5 text-sm font-bold text-zuj-800 bg-white rounded-lg shadow-sm transition-all flex items-center justify-center gap-2';
+                    studentBtn.className = 'py-2.5 text-sm font-bold text-slate-500 hover:text-slate-800 rounded-lg transition-all flex items-center justify-center gap-2';
+                    emailLabel.textContent = 'البريد الإلكتروني للمعلم / المحاضر';
+                    emailInput.placeholder = 'مثال: prof.ahmed@zuj.edu.jo';
+                    emailHint.textContent = 'دخول المحاضرين مع صلاحيات التحكم الكاملة.';
+                    courseDiv.classList.remove('hidden');
+                }
+            },
+
+            handleLogin(e) {
+                e.preventDefault();
+                const email = document.getElementById('auth-email').value.trim();
+                const name = document.getElementById('auth-name').value.trim();
+                const alertBox = document.getElementById('auth-alert');
+                const alertText = document.getElementById('auth-alert-text');
+
+                if (appState.authTab === 'student') {
+                    // Strict Email Domain Check for Students
+                    if (!email.toLowerCase().endsWith('@std-zuj.edu.jo')) {
+                        alertText.textContent = 'عذراً! ينبغي أن ينتهي البريد بـ @std-zuj.edu.jo للطلاب (مثال: student@std-zuj.edu.jo)';
+                        alertBox.classList.remove('hidden');
+                        return;
+                    }
+                }
+
+                alertBox.classList.add('hidden');
+
+                // Generate User Object
+                const user = {
+                    id: 'zuj-' + Math.floor(1000 + Math.random() * 9000),
+                    name: name,
+                    email: email,
+                    role: appState.authTab,
+                    course: appState.authTab === 'teacher' ? document.getElementById('auth-course').value : 'أساسيات التمريض - Nursing Fundamentals'
+                };
+
+                appState.currentUser = user;
+                sessionStorage.setItem('zuj_user', JSON.stringify(user));
+
+                // Add to active participants if student
+                if (user.role === 'student') {
+                    appState.participants.push({
+                        id: user.id,
+                        name: user.name,
+                        email: user.email,
+                        role: 'student',
+                        joinTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        durationPct: 100,
+                        handRaises: 0,
+                        isMuted: false
+                    });
+                }
+
+                this.navigateTo('dashboard');
+            },
+
+            logout() {
+                sessionStorage.removeItem('zuj_user');
+                appState.currentUser = null;
+                this.navigateTo('auth');
+            },
+
+            navigateTo(view) {
+                appState.activeView = view;
+                document.getElementById('auth-section').classList.add('hidden');
+                document.getElementById('dashboard-section').classList.add('hidden');
+                document.getElementById('classroom-section').classList.add('hidden');
+
+                const navUserSec = document.getElementById('nav-user-section');
+                const liveBadge = document.getElementById('live-badge');
+
+                if (view === 'auth') {
+                    document.getElementById('auth-section').classList.remove('hidden');
+                    navUserSec.classList.add('hidden');
+                } else if (view === 'dashboard') {
+                    document.getElementById('dashboard-section').classList.remove('hidden');
+                    navUserSec.classList.remove('hidden');
+                    liveBadge.classList.add('hidden');
+                    this.updateNavUser();
+                } else if (view === 'classroom') {
+                    document.getElementById('classroom-section').classList.remove('hidden');
+                    navUserSec.classList.remove('hidden');
+                    liveBadge.classList.remove('hidden');
+                    liveBadge.classList.add('flex');
+                    this.updateNavUser();
+                    this.setupClassroom();
+                }
+            },
+
+            updateNavUser() {
+                if (!appState.currentUser) return;
+                const user = appState.currentUser;
+                document.getElementById('nav-user-name').textContent = user.name;
+                document.getElementById('nav-user-role').textContent = `${user.role === 'teacher' ? 'محاضر / معلم' : 'طالب'} (${user.email})`;
+                document.getElementById('user-avatar-initials').textContent = user.name.charAt(0);
+
+                // Dashboard Greetings
+                document.getElementById('welcome-message').textContent = `أهلاً بك، ${user.name}`;
+                document.getElementById('role-badge-pill').textContent = user.role === 'teacher' ? 'عضو هيئة تدريس' : 'طالب جامعي';
+            },
+
+            renderSchedule() {
+                const list = document.getElementById('schedule-list');
+                const courses = [
+                    { title: 'أساسيات التمريض - Nursing Fundamentals', doctor: 'د. محمود الزعبي', time: '09:00 AM - 10:30 AM', room: 'غرفة بث رقم 1', status: 'live' },
+                    { title: 'الصيدلانيات السريرية - Clinical Pharmacology', doctor: 'د. أحمد الشوابكة', time: '11:00 AM - 12:30 PM', room: 'غرفة بث رقم 3', status: 'upcoming' },
+                    { title: 'التقييم الصحي - Health Assessment', doctor: 'د. ريما المصري', time: '01:00 PM - 02:30 PM', room: 'غرفة بث رقم 2', status: 'scheduled' },
+                    { title: 'التمريض الجراحي - Surgical Nursing', doctor: 'د. خالد العمري', time: '03:00 PM - 04:30 PM', room: 'غرفة بث رقم 4', status: 'scheduled' }
+                ];
+
+                list.innerHTML = courses.map(c => `
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between flex-wrap gap-4 transition hover:border-zuj-600">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-xl ${c.status === 'live' ? 'bg-red-100 text-red-600 border border-red-200' : 'bg-zuj-50 text-zuj-700'} flex items-center justify-center font-bold text-xl">
+                                <i class="fa-solid ${c.status === 'live' ? 'fa-signal' : 'fa-book-open'}"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm">${c.title}</h4>
+                                <p class="text-xs text-slate-500">${c.doctor} | ${c.room}</p>
+                                <span class="text-[11px] text-zuj-800 font-semibold mt-1 inline-block"><i class="fa-regular fa-clock ml-1"></i>${c.time}</span>
+                            </div>
+                        </div>
+                        <div>
+                            ${c.status === 'live' ? 
+                                `<button onclick="app.joinLiveSession('${c.title}')" class="bg-red-600 hover:bg-red-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition flex items-center gap-1.5 shadow">
+                                    <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                                    دخول المباشر
+                                </button>` :
+                                `<span class="bg-slate-100 text-slate-600 text-xs px-3 py-1.5 rounded-xl font-medium">مجدولة</span>`
+                            }
+                        </div>
+                    </div>
+                `).join('');
+            },
+
+            joinLiveSession(courseName) {
+                if (courseName) appState.activeCourse = courseName;
+                this.navigateTo('classroom');
+            },
+
+            setupClassroom() {
+                document.getElementById('room-course-title').textContent = appState.activeCourse;
+                const teacherControls = document.getElementById('teacher-global-controls');
+
+                if (appState.currentUser && appState.currentUser.role === 'teacher') {
+                    teacherControls.classList.remove('hidden');
+                } else {
+                    teacherControls.classList.add('hidden');
+                }
+
+                this.renderParticipants();
+                this.renderChatMessages();
+            },
+
+            // Stream Canvas Graphic Engine
+            initCanvasAnimation() {
+                const canvas = document.getElementById('stream-canvas');
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+
+                function resize() {
+                    canvas.width = canvas.parentElement.clientWidth;
+                    canvas.height = canvas.parentElement.clientHeight;
+                }
+                resize();
+                window.addEventListener('resize', resize);
+
+                let step = 0;
+                const draw = () => {
+                    if (appState.activeView === 'classroom') {
+                        step += 0.02;
+                        ctx.fillStyle = '#0f172a';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                        // Simulated Presentation Slide Background
+                        ctx.fillStyle = '#1e293b';
+                        ctx.roundRect(40, 40, canvas.width - 80, canvas.height - 80, 16);
+                        ctx.fill();
+
+                        // Header on Presentation Slide
+                        ctx.fillStyle = '#15803d';
+                        ctx.fillRect(40, 40, canvas.width - 80, 50);
+
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = 'bold 18px Cairo, sans-serif';
+                        ctx.fillText('جامعة الزيتونة الأردنية - العرض التقديمي المباشر (Slide ' + appState.currentSlide + ')', 60, 72);
+
+                        // Animated Graph / Diagram Simulation
+                        ctx.strokeStyle = '#38bdf8';
+                        ctx.lineWidth = 3;
+                        ctx.beginPath();
+                        for (let x = 60; x < canvas.width - 100; x += 10) {
+                            let y = (canvas.height / 2) + Math.sin(x * 0.02 + step) * 30;
+                            if (x === 60) ctx.moveTo(x, y);
+                            else ctx.lineTo(x, y);
+                        }
+                        ctx.stroke();
+
+                        // Presenter Avatar box in corner
+                        ctx.fillStyle = '#0284c7';
+                        ctx.fillRect(canvas.width - 180, canvas.height - 150, 120, 80);
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.strokeRect(canvas.width - 180, canvas.height - 150, 120, 80);
+
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = '11px Cairo';
+                        ctx.fillText('المحاضر (مباشر)', canvas.width - 170, canvas.height - 85);
+                    }
+                    appState.canvasAnimId = requestAnimationFrame(draw);
+                };
+                draw();
+            },
+
+            changeSlide(delta) {
+                appState.currentSlide = Math.max(1, Math.min(12, appState.currentSlide + delta));
+                document.getElementById('current-slide-num').textContent = appState.currentSlide;
+            },
+
+            toggleMic() {
+                appState.micActive = !appState.micActive;
+                const btn = document.getElementById('mic-toggle-btn');
+                btn.className = appState.micActive ? 
+                    'w-10 h-10 rounded-xl bg-slate-700/80 hover:bg-slate-600 flex items-center justify-center text-white transition shadow border border-white/10' :
+                    'w-10 h-10 rounded-xl bg-red-600 hover:bg-red-700 flex items-center justify-center text-white transition shadow border border-white/10';
+                btn.innerHTML = `<i class="fa-solid fa-microphone${appState.micActive ? '' : '-slash'} text-sm"></i>`;
+            },
+
+            toggleCam() {
+                appState.camActive = !appState.camActive;
+                const btn = document.getElementById('cam-toggle-btn');
+                btn.className = appState.camActive ? 
+                    'w-10 h-10 rounded-xl bg-slate-700/80 hover:bg-slate-600 flex items-center justify-center text-white transition shadow border border-white/10' :
+                    'w-10 h-10 rounded-xl bg-red-600 hover:bg-red-700 flex items-center justify-center text-white transition shadow border border-white/10';
+                btn.innerHTML = `<i class="fa-solid fa-video${appState.camActive ? '' : '-slash'} text-sm"></i>`;
+            },
+
+            toggleRaiseHand() {
+                appState.handRaised = !appState.handRaised;
+                const badge = document.getElementById('hand-raised-badge-on-screen');
+                const btnText = document.getElementById('raise-hand-text');
+
+                if (appState.handRaised) {
+                    badge.classList.remove('hidden');
+                    btnText.textContent = 'إنزال اليد';
+                    
+                    // Trigger Notification for Teacher
+                    this.showNotification(
+                        'رفع يد جديد ✋',
+                        `قام الطالب (${appState.currentUser ? appState.currentUser.name : 'طالب'}) برفع يده للمشاركة.`
+                    );
+
+                    // Update participant hand raises stat
+                    const currentP = appState.participants.find(p => p.email === appState.currentUser?.email);
+                    if (currentP) currentP.handRaises += 1;
+                } else {
+                    badge.classList.add('hidden');
+                    btnText.textContent = 'رفع اليد (✋)';
+                }
+            },
+
+            showNotification(title, body) {
+                const banner = document.getElementById('notification-banner');
+                document.getElementById('notification-title').textContent = title;
+                document.getElementById('notification-body').textContent = body;
+                banner.classList.remove('hidden');
+            },
+
+            dismissNotification() {
+                document.getElementById('notification-banner').classList.add('hidden');
+            },
+
+            // Teacher Global Audio Actions
+            teacherMuteAll() {
+                appState.participants.forEach(p => {
+                    if (p.role !== 'teacher') p.isMuted = true;
+                });
+                appState.micActive = false;
+                this.toggleMic(); // Visual state update
+                this.renderParticipants();
+                this.showNotification('تم كتم الصوت', 'قام المحاضر بكتم الصوت عن جميع الطلاب الحاضرين.');
+            },
+
+            teacherUnmuteAll() {
+                appState.participants.forEach(p => p.isMuted = false);
+                this.renderParticipants();
+                this.showNotification('إلغاء الكتم', 'قام المحاضر بالسماح بالتحدث لجميع الطلاب.');
+            },
+
+            kickStudent(studentId) {
+                appState.participants = appState.participants.filter(p => p.id !== studentId);
+                this.renderParticipants();
+                this.renderAttendanceTable();
+            },
+
+            switchSidebarTab(tab) {
+                const chatView = document.getElementById('sidebar-chat-view');
+                const partView = document.getElementById('sidebar-participants-view');
+                const chatBtn = document.getElementById('tab-chat-btn');
+                const partBtn = document.getElementById('tab-participants-btn');
+
+                if (tab === 'chat') {
+                    chatView.classList.remove('hidden');
+                    partView.classList.add('hidden');
+                    chatBtn.className = 'py-2 bg-white text-zuj-800 rounded-lg shadow-sm flex items-center justify-center gap-1.5';
+                    partBtn.className = 'py-2 text-slate-500 hover:text-slate-800 rounded-lg flex items-center justify-center gap-1.5';
+                } else {
+                    partView.classList.remove('hidden');
+                    chatView.classList.add('hidden');
+                    partBtn.className = 'py-2 bg-white text-zuj-800 rounded-lg shadow-sm flex items-center justify-center gap-1.5';
+                    chatBtn.className = 'py-2 text-slate-500 hover:text-slate-800 rounded-lg flex items-center justify-center gap-1.5';
+                }
+            },
+
+            sendChatMessage(e) {
+                e.preventDefault();
+                const input = document.getElementById('chat-input');
+                const text = input.value.trim();
+                if (!text) return;
+
+                const user = appState.currentUser || { name: 'طالب زائر', role: 'student' };
+                appState.chatMessages.push({
+                    sender: user.name,
+                    role: user.role,
+                    text: text,
+                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                });
+
+                input.value = '';
+                this.renderChatMessages();
+            },
+
+            renderChatMessages() {
+                const box = document.getElementById('chat-messages-box');
+                box.innerHTML = appState.chatMessages.map(m => `
+                    <div class="p-2.5 rounded-xl ${m.role === 'teacher' ? 'bg-zuj-50 border border-zuj-100' : 'bg-slate-50 border border-slate-100'}">
+                        <div class="flex items-center justify-between font-bold text-[11px]">
+                            <span class="${m.role === 'teacher' ? 'text-zuj-800' : 'text-slate-700'}">${m.sender} ${m.role === 'teacher' ? '⭐ (المعلم)' : ''}</span>
+                            <span class="text-slate-400 font-normal text-[10px]">${m.time}</span>
+                        </div>
+                        <p class="text-slate-800 mt-1 leading-relaxed">${m.text}</p>
+                    </div>
+                `).join('');
+                box.scrollTop = box.scrollHeight;
+            },
+
+            renderParticipants() {
+                const box = document.getElementById('participants-list-box');
+                document.getElementById('participants-tab-count').textContent = appState.participants.length;
+                document.getElementById('active-participants-count').textContent = `${appState.participants.length} حاضر`;
+
+                const isTeacher = appState.currentUser && appState.currentUser.role === 'teacher';
+
+                box.innerHTML = appState.participants.map(p => `
+                    <div class="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-100 text-xs">
+                        <div class="flex items-center gap-2">
+                            <div class="w-7 h-7 rounded-full ${p.role === 'teacher' ? 'bg-zuj-700' : 'bg-slate-300'} text-white flex items-center justify-center font-bold text-xs">
+                                ${p.name.charAt(0)}
+                            </div>
+                            <div>
+                                <div class="font-bold text-slate-800 text-[11px]">${p.name}</div>
+                                <div class="text-[10px] text-slate-400">${p.role === 'teacher' ? 'المحاضر' : 'طالب'}</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <i class="fa-solid ${p.isMuted ? 'fa-microphone-slash text-red-500' : 'fa-microphone text-emerald-600'} text-xs"></i>
+                            ${isTeacher && p.role !== 'teacher' ? `
+                                <button onclick="app.kickStudent('${p.id}')" title="طرد الطالب" class="text-red-500 hover:text-red-700 text-xs p-1">
+                                    <i class="fa-solid fa-user-xmark"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `).join('');
+            },
+
+            // Attendance Modal & Export Engine
+            toggleAttendanceModal(show) {
+                const modal = document.getElementById('attendance-modal');
+                if (show) {
+                    this.renderAttendanceTable();
+                    modal.classList.remove('hidden');
+                } else {
+                    modal.classList.add('hidden');
+                }
+            },
+
+            renderAttendanceTable() {
+                const tbody = document.getElementById('attendance-table-body');
+                document.getElementById('report-course-name').textContent = appState.activeCourse;
+                document.getElementById('report-total-students').textContent = `${appState.participants.length} طالب حاضر`;
+
+                tbody.innerHTML = appState.participants.map(p => `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-3 font-bold text-slate-800">${p.name}</td>
+                        <td class="p-3 text-slate-500 font-mono">${p.email}</td>
+                        <td class="p-3 text-slate-600">${p.joinTime}</td>
+                        <td class="p-3">
+                            <span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full text-[11px]">
+                                ${p.durationPct}%
+                            </span>
+                        </td>
+                        <td class="p-3 font-bold text-amber-600">${p.handRaises} مرات</td>
+                        <td class="p-3">
+                            ${p.role !== 'teacher' ? `
+                                <button onclick="app.kickStudent('${p.id}')" class="text-red-600 hover:text-red-800 font-bold text-[11px] underline">
+                                    طرد
+                                </button>
+                            ` : '<span class="text-slate-400">المحاضر</span>'}
+                        </td>
+                    </tr>
+                `).join('');
+            },
+
+            exportAttendanceCSV() {
+                let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; // UTF-8 BOM for Arabic support
+                csvContent += "اسم الطالب,البريد الجامعي,وقت الانضمام,نسبة الحضور (%),عدد مرات رفع اليد\n";
+
+                appState.participants.forEach(p => {
+                    csvContent += `"${p.name}","${p.email}","${p.joinTime}","${p.durationPct}%","${p.handRaises}"\n`;
+                });
+
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `ZUJ_Zoom_Attendance_${appState.activeCourse.replace(/\s+/g, '_')}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        };
+
+        // Window Onload Initialization
+        window.onload = function() {
+            app.init();
+        };
+    </script>
+</body>
+</html>
